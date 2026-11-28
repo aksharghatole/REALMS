@@ -253,6 +253,9 @@ else:
     st.subheader("Conversation")
     nearby = engine.nearby_npcs(character["character_id"])
     if nearby:
+        residents = engine.db.all("SELECT name, profession, routine FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1 ORDER BY name", (world_id, character["location_id"]))
+        st.caption("Local activities: " + " · ".join(f"{r['name']} ({r['profession']}): {r['routine']}" for r in residents))
+    if nearby:
         npc_options = {f"{npc['name']} · {npc['profession']} · age {npc['age']}": npc["npc_id"] for npc in nearby}
         selected_label = st.selectbox("Talk to", list(npc_options), key="conversation_npc")
         selected_npc = npc_options[selected_label]

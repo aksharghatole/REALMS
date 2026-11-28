@@ -14,6 +14,7 @@ from game.narrative import action_message
 from game.simulation.world_tick import WorldTick
 from game.simulation.situations import SituationEngine
 from game.world.generator import WorldGenerator
+from game.world.residents import populate_hamlets
 from game.world.exploration import discover, remaining_discoveries, EXPLORATION_HOURS, EXPLORATION_FATIGUE
 from game.achievements import INITIAL_ACHIEVEMENTS
 from game.ai.conversation import ConversationService
@@ -49,12 +50,17 @@ class GameEngine:
     def create_world(self, name: str = "Azure Heaven") -> str:
         existing = self.db.one("SELECT world_id FROM worlds LIMIT 1")
         if existing:
+            self.populate_discovered_settlements(existing["world_id"])
             self.seed_npc_brains(existing["world_id"])
             return existing["world_id"]
         world_id = WorldGenerator(self.db).create(self.seed, name)
         self.db.executemany("INSERT OR IGNORE INTO achievements VALUES (?, ?, ?, ?, ?)", ((str(uuid.uuid5(uuid.NAMESPACE_DNS, f'achievement:{code}')), code, title, description, category) for code, title, description, category in INITIAL_ACHIEVEMENTS))
         self.seed_npc_brains(world_id)
         return world_id
+
+    def populate_discovered_settlements(self, world_id: str) -> None:
+        for name in populate_hamlets(self.db, world_id, self.date(world_id)):
+            self.market_for_location(world_id, name)
 
     def seed_npc_brains(self, world_id: str) -> None:
         date = self.date(world_id)
@@ -336,6 +342,7 @@ class GameEngine:
         name = discover(self.db, world_id, origin)
         if name is None:
             return "No unexplored trails remain here."
+        self.populate_discovered_settlements(world_id)
         message = f"You discover a trail from {origin['name']} to {name}. It is now on the world map."
         self.log(world_id, character_id, "exploration", message, 3)
         self.situations.refresh(character_id)
