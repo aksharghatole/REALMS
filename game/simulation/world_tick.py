@@ -36,6 +36,24 @@ class WorldTick:
             self.db.execute("UPDATE characters SET hunger = ?, thirst = ?, fatigue = ?, health = 0, alive = 0, age = ?, death_date = ?, death_cause = ? WHERE character_id = ?", (hunger, thirst, fatigue, row["age"] + death.year - old.year, death.text(), cause, cid))
             self.db.execute("INSERT INTO events VALUES (?, ?, ?, 'death', ?, ?, ?, ?, 5)", (str(uuid.uuid4()), world_id, cid, f"{row['name']} died by {cause}.", death.year, death.month, death.day))
 
+    def _advance_npc_livelihoods(self, world_id: str, days: int) -> None:
+        """Aggregate daily work, meals and rest without simulating every hour."""
+        for npc in self.db.all(
+            "SELECT npc_id, profession, wealth, hunger, fatigue, health FROM npcs WHERE world_id = ? AND alive = 1", (world_id,)
+        ):
+            wage = {"Merchant": 3, "Blacksmith": 2, "Doctor": 2, "Guard": 2}.get(npc["profession"], 1)
+            if npc["health"] < 30:
+                wage = 0
+            paid_days = days if wage else min(days, max(0, npc["wealth"]))
+            # Each paid day includes a meal and upkeep; unpaid days consume reserves.
+            wealth = max(0, npc["wealth"] + wage * days - paid_days)
+            hunger = max(0, min(100, npc["hunger"] + 5 * paid_days) - 5 * (days - paid_days))
+            fatigue = max(0, npc["fatigue"] - 4 * days)
+            self.db.execute(
+                "UPDATE npcs SET wealth = ?, hunger = ?, fatigue = ? WHERE npc_id = ?",
+                (wealth, hunger, fatigue, npc["npc_id"]),
+            )
+
     def advance(self, world_id: str, hours: int) -> GameDate:
         world = self.db.one("SELECT * FROM worlds WHERE world_id = ?", (world_id,))
         if world is None:
@@ -48,7 +66,7 @@ class WorldTick:
         days_elapsed = max(0, current_serial - old_serial)
         if days_elapsed:
             self._advance_survival(world_id, old, days_elapsed)
-            self.db.execute("UPDATE npcs SET hunger = MAX(0, hunger - ?), fatigue = MIN(100, fatigue + ?) WHERE world_id = ? AND alive = 1", (days_elapsed * 5, days_elapsed * 4, world_id))
+            self._advance_npc_livelihoods(world_id, days_elapsed)
         if current != old:
             self.db.execute("UPDATE npcs SET routine = CASE WHEN ? BETWEEN 6 AND 17 THEN 'work' WHEN ? BETWEEN 18 AND 21 THEN 'home' ELSE 'sleep' END WHERE world_id = ? AND alive = 1", (current.hour, current.hour, world_id))
         years_elapsed = current.year - old.year
