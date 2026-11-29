@@ -44,3 +44,13 @@ def test_npc_routines_update_within_a_single_day(game):
     assert routine() == "sleep"
     engine.tick.advance(world, 8)
     assert routine() == "work"
+
+
+def test_world_time_cannot_move_backwards(game):
+    engine, world = game
+    before = engine.date(world)
+
+    with pytest.raises(ValueError, match="cannot move backwards"):
+        engine.tick.advance(world, -1)
+
+    assert engine.date(world) == before
