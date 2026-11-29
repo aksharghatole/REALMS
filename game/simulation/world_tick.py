@@ -55,6 +55,8 @@ class WorldTick:
             )
 
     def advance(self, world_id: str, hours: int) -> GameDate:
+        if hours < 0:
+            raise ValueError("World time cannot move backwards")
         world = self.db.one("SELECT * FROM worlds WHERE world_id = ?", (world_id,))
         if world is None:
             raise ValueError("Unknown world")
