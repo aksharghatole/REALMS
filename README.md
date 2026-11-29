@@ -55,6 +55,10 @@ The first transport layer supports walking, animals, horses, carts, caravans, bo
 
 Simulation is aggregated: only active journeys, cargo, messages, and infrastructure for the current world are updated on day boundaries. The schema is additive, so existing saves retain their original routes and characters.
 
+## NPC daily livelihoods
+
+Living NPCs earn profession-based wages, pay upkeep, and recover fatigue as the world clock advances. Injured NPCs cannot work and use their savings for food and upkeep; if savings run out, hunger rises. Dead NPC records are left unchanged. The simulation aggregates elapsed days while preserving the same result as advancing one day at a time.
+
 ## Tests
 
 ```bash
