@@ -47,6 +47,19 @@ class EconomicEngine:
             self._ensure_price(world_id, market_id, good, base_value, supply, demand)
         return dict(self.db.one("SELECT * FROM markets WHERE market_id = ?", (market_id,)))
 
+    def market_food_stock(self, market_id: str) -> int:
+        """Return canonical food stock, falling back to legacy grain-only markets."""
+        row = self.db.one(
+            "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+        if row is None:
+            row = self.db.one(
+                "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'grain'",
+                (market_id,),
+            )
+        return max(0, int(row["quantity"])) if row is not None else 0
+
     def _ensure_price(self, world_id: str, market_id: str, good: str, base_value: int, supply: int, demand: int) -> dict:
         row = self.db.one("SELECT * FROM market_prices WHERE market_id = ? AND good = ?", (market_id, good))
         if row:
