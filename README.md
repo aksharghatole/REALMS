@@ -57,7 +57,7 @@ Simulation is aggregated: only active journeys, cargo, messages, and infrastruct
 
 ## NPC daily livelihoods
 
-Living NPCs earn profession-based wages, pay upkeep, and recover fatigue as the world clock advances. Injured NPCs cannot work and use their savings for food and upkeep; if savings run out, hunger rises. Dead NPC records are left unchanged. The simulation aggregates elapsed days while preserving the same result as advancing one day at a time.
+Living NPCs earn profession-based wages, pay upkeep, and recover fatigue as the world clock advances. Injured NPCs cannot work and use their savings for food and upkeep; if savings run out, hunger rises. Dead NPC records are left unchanged. The simulation aggregates elapsed days while preserving the same result as advancing one day at a time. NPC meals and wages are currently an aggregate livelihood simulation; they do not yet consume or replenish the separate local-market food stock. See [issue #18](https://github.com/aksharghatole/REALMS/issues/18) for the planned settlement food integration.
 
 ## Tests
 
