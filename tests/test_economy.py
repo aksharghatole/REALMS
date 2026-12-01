@@ -75,4 +75,3 @@ def test_market_food_stock_uses_canonical_food_and_legacy_grain_fallback():
         assert engine.economy.market_food_stock(market_id) == 100
     finally:
         handle.close()
-\n
