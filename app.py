@@ -155,6 +155,9 @@ else:
         local_market = engine.market_for_location(world_id, location["name"])
         prices = engine.db.all("SELECT good, unit_price, supply, demand FROM market_prices WHERE market_id = ? ORDER BY good", (local_market["market_id"],))
         st.write(f"**{local_market['name']} market** · Confidence {local_market['confidence']}%")
+        food_stock = engine.economy.market_food_stock(local_market["market_id"])
+        food_state = "depleted" if food_stock == 0 else "low" if food_stock < 20 else "available"
+        st.metric("Food in local market", f"{food_stock} units", food_state)
         if prices:
             st.dataframe([dict(price) for price in prices], hide_index=True, use_container_width=True)
         loans = engine.db.all("SELECT remaining_balance, status, due_day FROM loans WHERE borrower_id = ? ORDER BY rowid DESC", (character["character_id"],))
