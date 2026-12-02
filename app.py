@@ -124,6 +124,18 @@ else:
     st.subheader(f"{location['name']} · {date.text()}")
     st.write(location["description"])
     st.caption(f"Season: {date.season} · Weather: {date.weather(engine.seed)} · Terrain: {location['terrain']}")
+    local_market = engine.market_for_location(world_id, location["name"])
+    food_stock = engine.economy.market_food_stock(local_market["market_id"])
+    if food_stock == 0:
+        st.warning(
+            f"No food is available in {location['name']}. "
+            "If you are carrying food, selling it here can restock the local market."
+        )
+    elif food_stock < 20:
+        st.info(
+            f"Food is scarce in {location['name']} ({food_stock} units). "
+            "Selling food here can replenish the local market."
+        )
     if st.session_state.get("last_message"):
         st.info(st.session_state.last_message)
     supplies = {row["item"]: row["quantity"] for row in engine.db.all(
@@ -152,10 +164,8 @@ else:
         st.session_state.last_message = engine.perform(character["character_id"], command)
         st.rerun()
     with st.expander("Economy", expanded=False):
-        local_market = engine.market_for_location(world_id, location["name"])
         prices = engine.db.all("SELECT good, unit_price, supply, demand FROM market_prices WHERE market_id = ? ORDER BY good", (local_market["market_id"],))
         st.write(f"**{local_market['name']} market** · Confidence {local_market['confidence']}%")
-        food_stock = engine.economy.market_food_stock(local_market["market_id"])
         food_state = "depleted" if food_stock == 0 else "low" if food_stock < 20 else "available"
         st.metric("Food in local market", f"{food_stock} units", food_state)
         if prices:
