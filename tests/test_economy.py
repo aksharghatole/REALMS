@@ -60,3 +60,18 @@ def test_economic_tick_is_stable_and_old_trade_api_works():
     assert db.one("SELECT COUNT(*) AS count FROM market_prices WHERE world_id = ?", (world,))["count"] > 0
     assert db.one("SELECT COUNT(*) AS count FROM trade_transactions WHERE world_id = ?", (world,))["count"] >= 1
     handle.close()
+
+def test_market_food_stock_uses_canonical_food_and_legacy_grain_fallback():
+    handle, db, engine, world = make_engine()
+    try:
+        market = engine.market_for_location(world, "Azure Village")
+        market_id = market["market_id"]
+        assert engine.economy.market_food_stock(market_id) == 100
+
+        db.execute("UPDATE market_inventory SET quantity = 0 WHERE market_id = ? AND good = 'food'", (market_id,))
+        assert engine.economy.market_food_stock(market_id) == 0
+
+        db.execute("DELETE FROM market_inventory WHERE market_id = ? AND good = 'food'", (market_id,))
+        assert engine.economy.market_food_stock(market_id) == 100
+    finally:
+        handle.close()
