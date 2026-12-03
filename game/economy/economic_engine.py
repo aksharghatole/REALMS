@@ -218,6 +218,32 @@ class EconomicEngine:
             if harvested_food:
                 self.adjust_market_supply(world_id, market["market_id"], "food", harvested_food)
 
+            residents = self.db.one(
+                "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
+                (world_id, market["location_id"]),
+            )["count"]
+            resident_days = int(residents) * max(0, int(days))
+            if resident_days:
+                stock = self.db.one(
+                    "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
+                    (market["market_id"],),
+                )
+                good = "food"
+                if stock is None:
+                    stock = self.db.one(
+                        "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'grain'",
+                        (market["market_id"],),
+                    )
+                    good = "grain"
+                available = max(0, int(stock["quantity"])) if stock is not None else 0
+                consumed = min(available, resident_days)
+                # Residents draw from the same local stock players trade. Record
+                # unmet demand as well as consumed stock so scarcity prices rise
+                # when a settlement cannot feed everyone.
+                self.adjust_market_supply(
+                    world_id, market["market_id"], good, -consumed, resident_days
+                )
+
         current_day = self.date(world_id).day_of_year
         for loan in self.db.all("SELECT * FROM loans WHERE world_id = ? AND status = 'active' AND due_day < ?", (world_id, current_day)):
             self.db.execute("UPDATE loans SET status = 'defaulted', default_risk = MIN(100, default_risk + 20) WHERE loan_id = ?", (loan["loan_id"],))
