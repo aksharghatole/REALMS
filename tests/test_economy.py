@@ -119,3 +119,20 @@ def test_restocking_food_reduces_a_depleted_market_price():
         assert restored_price < depleted_price
     finally:
         handle.close()
+
+
+
+def test_living_farmers_restock_only_their_local_market_on_world_tick():
+    handle, db, engine, world = make_engine()
+    try:
+        village = engine.market_for_location(world, "Azure Village")
+        market_id = village["market_id"]
+        engine.adjust_market_supply(world, market_id, "food", -100)
+        depleted_price = engine.market_price(world, market_id, "food")["unit_price"]
+
+        engine.tick.advance(world, 30 * 24)
+
+        assert engine.economy.market_food_stock(market_id) == 30
+        assert engine.market_price(world, market_id, "food")["unit_price"] < depleted_price
+    finally:
+        handle.close()
