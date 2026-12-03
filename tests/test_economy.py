@@ -99,3 +99,23 @@ def test_selling_food_restocks_a_depleted_local_market():
         )["quantity"] == 0
     finally:
         handle.close()
+
+
+
+def test_restocking_food_reduces_a_depleted_market_price():
+    handle, db, engine, world = make_engine()
+    try:
+        character = engine.create_character(world, "Mei")
+        market = engine.market_for_location(world, "Azure Village")
+        market_id = market["market_id"]
+        engine.adjust_market_supply(world, market_id, "food", -100)
+        depleted_price = engine.market_price(world, market_id, "food")["unit_price"]
+        db.execute("UPDATE inventories SET quantity = 30 WHERE character_id = ? AND item = 'Food'", (character,))
+
+        engine.sell_item(character, "food", 30)
+
+        restored_price = engine.market_price(world, market_id, "food")["unit_price"]
+        assert engine.economy.market_food_stock(market_id) == 30
+        assert restored_price < depleted_price
+    finally:
+        handle.close()
