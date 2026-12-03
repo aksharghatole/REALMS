@@ -110,7 +110,7 @@ def test_restocking_food_reduces_a_depleted_market_price():
         market_id = market["market_id"]
         engine.adjust_market_supply(world, market_id, "food", -100)
         depleted_price = engine.market_price(world, market_id, "food")["unit_price"]
-        db.execute("INSERT INTO inventories (character_id, item, quantity) VALUES (?, 'Food', 30)", (character,))
+        db.execute("UPDATE inventories SET quantity = 30 WHERE character_id = ? AND item = 'Food'", (character,))
 
         engine.sell_item(character, "food", 30)
 
