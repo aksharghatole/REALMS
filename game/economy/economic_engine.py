@@ -65,7 +65,7 @@ class EconomicEngine:
         if row:
             return dict(row)
         price_id = str(uuid.uuid4())
-        unit_price = max(1, round(base_value * (1 + max(0, min(3.0, (demand - supply) / max(1, supply))))))
+        unit_price = max(1, round(base_value * (1 + self._scarcity(supply, demand) / 100)))
         self.db.execute(
             "INSERT INTO market_prices (market_price_id, world_id, market_id, good, base_value, supply, demand, stockpile, unit_price, production_cost, scarcity, seasonality, updated_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
             (price_id, world_id, market_id, good, base_value, supply, demand, supply, unit_price, max(1, base_value // 2), self._scarcity(supply, demand), self.date(world_id).day_of_year),
@@ -93,7 +93,7 @@ class EconomicEngine:
         price = self.market_price(world_id, market_id, good)
         supply = max(0, price["supply"] + supply_delta)
         demand = max(0, price["demand"] + demand_delta)
-        unit_price = max(1, round(price["base_value"] * (1 + max(0, min(3.0, (demand - supply) / max(1, supply))))))
+        unit_price = max(1, round(price["base_value"] * (1 + self._scarcity(supply, demand) / 100)))
         self.db.execute(
             "UPDATE market_prices SET supply = ?, demand = ?, stockpile = MAX(0, stockpile + ?), scarcity = ?, unit_price = ?, updated_day = ? WHERE market_price_id = ?",
             (supply, demand, supply_delta, self._scarcity(supply, demand), unit_price, self.date(world_id).day_of_year, price["market_price_id"]),
