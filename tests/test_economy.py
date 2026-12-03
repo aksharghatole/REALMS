@@ -75,3 +75,27 @@ def test_market_food_stock_uses_canonical_food_and_legacy_grain_fallback():
         assert engine.economy.market_food_stock(market_id) == 100
     finally:
         handle.close()
+
+
+def test_selling_food_restocks_a_depleted_local_market():
+    handle, db, engine, world = make_engine()
+    try:
+        character = engine.create_character(world, "Mei")
+        market = engine.market_for_location(world, "Azure Village")
+        market_id = market["market_id"]
+
+        db.execute("UPDATE market_inventory SET quantity = 0 WHERE market_id = ? AND good = 'food'", (market_id,))
+        db.execute("UPDATE market_prices SET supply = 0, stockpile = 0 WHERE market_id = ? AND good = 'food'", (market_id,))
+        db.execute("DELETE FROM inventories WHERE character_id = ? AND item = 'Food'", (character,))
+        db.execute("INSERT INTO inventories (character_id, item, quantity) VALUES (?, 'Food', 2)", (character,))
+
+        sale = engine.sell_item(character, "food", 2)
+
+        assert sale["quantity"] == 2
+        assert engine.economy.market_food_stock(market_id) == 2
+        assert db.one(
+            "SELECT quantity FROM inventories WHERE character_id = ? AND item = 'Food'",
+            (character,),
+        )["quantity"] == 0
+    finally:
+        handle.close()
