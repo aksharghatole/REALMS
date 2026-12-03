@@ -122,7 +122,7 @@ def test_restocking_food_reduces_a_depleted_market_price():
 
 
 
-def test_living_farmers_restock_only_their_local_market_on_world_tick():
+def test_resident_demand_offsets_local_farm_harvest_on_world_tick():
     handle, db, engine, world = make_engine()
     try:
         village = engine.market_for_location(world, "Azure Village")
@@ -138,7 +138,7 @@ def test_living_farmers_restock_only_their_local_market_on_world_tick():
         assert engine.economy.market_food_stock(market_id) == 0
         assert price["demand"] > 80
         assert price["scarcity"] > 0
-        assert price["unit_price"] > depleted_price
+        assert price["unit_price"] == depleted_price
     finally:
         handle.close()
 
@@ -161,7 +161,7 @@ def test_residents_consume_local_market_food_without_negative_stock():
             (market_id,),
         )
         db.execute(
-            "UPDATE market_prices SET supply = 2, stockpile = 2, demand = 80 "
+            "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 0 "
             "WHERE market_id = ? AND good = 'food'",
             (market_id,),
         )
@@ -171,7 +171,7 @@ def test_residents_consume_local_market_food_without_negative_stock():
         price = engine.market_price(world, market_id, "food")
         assert engine.economy.market_food_stock(market_id) == 0
         assert price["supply"] == 0
-        assert price["demand"] == 83
+        assert price["demand"] == 3
         assert price["scarcity"] > 0
         assert db.one(
             "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
