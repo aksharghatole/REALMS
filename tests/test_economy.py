@@ -179,3 +179,42 @@ def test_residents_consume_local_market_food_without_negative_stock():
         )["quantity"] >= 0
     finally:
         handle.close()
+
+def test_residents_consume_legacy_grain_when_food_stock_row_is_missing():
+    handle, db, engine, world = make_engine()
+    try:
+        market = engine.market_for_location(world, "Azure Village")
+        market_id = market["market_id"]
+        location_id = market["location_id"]
+        db.execute("DELETE FROM npcs WHERE world_id = ?", (world,))
+        db.execute(
+            "INSERT INTO npcs (npc_id, world_id, name, age, sex, species, location_id, profession) "
+            "VALUES ('legacy-resident-1', ?, 'Lin', 30, 'F', 'Human', ?, 'Merchant')",
+            (world, location_id),
+        )
+        db.execute("DELETE FROM market_inventory WHERE market_id = ? AND good = 'food'", (market_id,))
+        db.execute(
+            "UPDATE market_inventory SET quantity = 2 WHERE market_id = ? AND good = 'grain'",
+            (market_id,),
+        )
+        db.execute(
+            "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 0 "
+            "WHERE market_id = ? AND good = 'grain'",
+            (market_id,),
+        )
+
+        engine.simulate_economy(world, 3)
+
+        price = engine.market_price(world, market_id, "grain")
+        assert db.one(
+            "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'grain'",
+            (market_id,),
+        )["quantity"] == 0
+        assert price["supply"] == 0
+        assert price["demand"] == 3
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM market_inventory WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )["count"] == 0
+    finally:
+        handle.close()
