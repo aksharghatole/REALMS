@@ -122,7 +122,7 @@ def test_restocking_food_reduces_a_depleted_market_price():
 
 
 
-def test_living_farmers_restock_only_their_local_market_on_world_tick():
+def test_resident_demand_offsets_local_farm_harvest_on_world_tick():
     handle, db, engine, world = make_engine()
     try:
         village = engine.market_for_location(world, "Azure Village")
@@ -132,7 +132,50 @@ def test_living_farmers_restock_only_their_local_market_on_world_tick():
 
         engine.tick.advance(world, 30 * 24)
 
-        assert engine.economy.market_food_stock(market_id) == 30
-        assert engine.market_price(world, market_id, "food")["unit_price"] < depleted_price
+        # The local harvest is consumed by residents in the same settlement.
+        # Requested food remains visible as demand even when stock is exhausted.
+        price = engine.market_price(world, market_id, "food")
+        assert engine.economy.market_food_stock(market_id) == 0
+        assert price["demand"] > 80
+        assert price["scarcity"] > 0
+        assert price["unit_price"] == depleted_price
+    finally:
+        handle.close()
+
+
+
+def test_residents_consume_local_market_food_without_negative_stock():
+    handle, db, engine, world = make_engine()
+    try:
+        market = engine.market_for_location(world, "Azure Village")
+        market_id = market["market_id"]
+        location_id = market["location_id"]
+        db.execute("DELETE FROM npcs WHERE world_id = ?", (world,))
+        db.execute(
+            "INSERT INTO npcs (npc_id, world_id, name, age, sex, species, location_id, profession) "
+            "VALUES ('resident-1', ?, 'Lin', 30, 'F', 'Human', ?, 'Merchant')",
+            (world, location_id),
+        )
+        db.execute(
+            "UPDATE market_inventory SET quantity = 2 WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+        db.execute(
+            "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 0 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+
+        engine.simulate_economy(world, 3)
+
+        price = engine.market_price(world, market_id, "food")
+        assert engine.economy.market_food_stock(market_id) == 0
+        assert price["supply"] == 0
+        assert price["demand"] == 3
+        assert price["scarcity"] > 0
+        assert db.one(
+            "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )["quantity"] >= 0
     finally:
         handle.close()
