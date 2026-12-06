@@ -212,49 +212,44 @@ class EconomicEngine:
 
     def simulate(self, world_id: str, days: int = 1) -> dict:
         markets = self.db.all("SELECT * FROM markets WHERE world_id = ?", (world_id,))
-        for market in markets:
-            for price in self.db.all("SELECT * FROM market_prices WHERE market_id = ?", (market["market_id"],)):
-                demand_delta = max(-2, min(2, price["demand"] // 50 - price["supply"] // 60))
-                self.adjust_market_supply(world_id, market["market_id"], price["good"], 0, demand_delta)
-        # Living, healthy farmers add one unit per elapsed day to the market
-        # in their own settlement. This keeps production deterministic and bounded
-        # by the number of working farmers instead of guaranteeing free supply.
-        for market in markets:
-            if market["location_id"] is None:
-                continue
-            farmer_count = self.db.one(
-                "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND profession = 'Farmer' AND alive = 1 AND health >= 30",
-                (world_id, market["location_id"]),
-            )["count"]
-            harvested_food = int(farmer_count) * max(0, int(days))
-            if harvested_food:
-                self.adjust_market_supply(world_id, market["market_id"], "food", harvested_food)
+        elapsed_days = max(0, int(days))
+        for _ in range(elapsed_days):
+            for market in markets:
+                for price in self.db.all("SELECT * FROM market_prices WHERE market_id = ?", (market["market_id"],)):
+                    demand_delta = max(-2, min(2, price["demand"] // 50 - price["supply"] // 60))
+                    self.adjust_market_supply(world_id, market["market_id"], price["good"], 0, demand_delta)
+                if market["location_id"] is None:
+                    continue
+                # Living, healthy farmers add one unit per day in their settlement.
+                farmer_count = self.db.one(
+                    "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND profession = 'Farmer' AND alive = 1 AND health >= 30",
+                    (world_id, market["location_id"]),
+                )["count"]
+                if farmer_count:
+                    self.adjust_market_supply(world_id, market["market_id"], "food", int(farmer_count))
 
-            residents = self.db.one(
-                "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
-                (world_id, market["location_id"]),
-            )["count"]
-            resident_days = int(residents) * max(0, int(days))
-            if resident_days:
-                stock = self.db.one(
-                    "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
-                    (market["market_id"],),
-                )
-                good = "food"
-                if stock is None:
+                residents = self.db.one(
+                    "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
+                    (world_id, market["location_id"]),
+                )["count"]
+                if residents:
                     stock = self.db.one(
-                        "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'grain'",
+                        "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
                         (market["market_id"],),
                     )
-                    good = "grain"
-                available = max(0, int(stock["quantity"])) if stock is not None else 0
-                consumed = min(available, resident_days)
-                # Residents draw from the same local stock players trade. Record
-                # unmet demand as well as consumed stock so scarcity prices rise
-                # when a settlement cannot feed everyone.
-                self.adjust_market_supply(
-                    world_id, market["market_id"], good, -consumed, resident_days
-                )
+                    good = "food"
+                    if stock is None:
+                        stock = self.db.one(
+                            "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'grain'",
+                            (market["market_id"],),
+                        )
+                        good = "grain"
+                    available = max(0, int(stock["quantity"])) if stock is not None else 0
+                    consumed = min(available, int(residents))
+                    # Residents draw from local stock; unmet demand raises scarcity.
+                    self.adjust_market_supply(
+                        world_id, market["market_id"], good, -consumed, int(residents)
+                    )
 
         current_day = self.date(world_id).day_of_year
         for loan in self.db.all("SELECT * FROM loans WHERE world_id = ? AND status = 'active' AND due_day < ?", (world_id, current_day)):
