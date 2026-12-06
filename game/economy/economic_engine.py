@@ -98,7 +98,19 @@ class EconomicEngine:
             "UPDATE market_prices SET supply = ?, demand = ?, stockpile = MAX(0, stockpile + ?), scarcity = ?, unit_price = ?, updated_day = ? WHERE market_price_id = ?",
             (supply, demand, supply_delta, self._scarcity(supply, demand), unit_price, self.date(world_id).day_of_year, price["market_price_id"]),
         )
-        self.db.execute("INSERT INTO market_inventory (market_id, good, quantity) VALUES (?, ?, MAX(0, ?)) ON CONFLICT(market_id, good) DO UPDATE SET quantity = MAX(0, quantity + ?)", (market_id, price["good"], supply_delta, supply_delta))
+        inventory = self.db.one(
+            "SELECT 1 FROM market_inventory WHERE market_id = ? AND good = ?",
+            (market_id, price["good"]),
+        )
+        # A demand-only price update must not create an empty stock row. Older
+        # markets may still store food as grain, and row absence identifies
+        # that legacy fallback.
+        if supply_delta != 0 or inventory is not None:
+            self.db.execute(
+                "INSERT INTO market_inventory (market_id, good, quantity) VALUES (?, ?, MAX(0, ?)) "
+                "ON CONFLICT(market_id, good) DO UPDATE SET quantity = MAX(0, quantity + ?)",
+                (market_id, price["good"], supply_delta, supply_delta),
+            )
         return self.market_price(world_id, market_id, price["good"])
 
     def _canonical_good(self, good: str) -> tuple[str, str]:
