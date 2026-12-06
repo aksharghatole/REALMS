@@ -218,3 +218,38 @@ def test_residents_consume_legacy_grain_when_food_stock_row_is_missing():
         )["count"] == 0
     finally:
         handle.close()
+
+
+
+def test_market_food_economy_matches_batched_and_daily_world_ticks(tmp_path):
+    snapshots = []
+    for mode in ("batched", "daily"):
+        engine = GameEngine.open(tmp_path / f"{mode}.db", 42)
+        try:
+            world = engine.create_world()
+            market = engine.market_for_location(world, "Azure Village")
+            if mode == "batched":
+                engine.tick.advance(world, 10 * 24)
+            else:
+                for _ in range(10):
+                    engine.tick.advance(world, 24)
+
+            stock = engine.db.one(
+                "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
+                (market["market_id"],),
+            )["quantity"]
+            price = engine.market_price(world, market["market_id"], "food")
+            snapshots.append(
+                (
+                    stock,
+                    price["supply"],
+                    price["demand"],
+                    price["stockpile"],
+                    price["unit_price"],
+                    price["scarcity"],
+                )
+            )
+        finally:
+            engine.db.close()
+
+    assert snapshots[0] == snapshots[1]
