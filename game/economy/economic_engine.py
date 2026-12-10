@@ -232,6 +232,12 @@ class EconomicEngine:
                     "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
                     (world_id, market["location_id"]),
                 )["count"]
+                if residents and not farmer_count:
+                    # A capped daily delivery prevents immediate collapse without
+                    # pretending a settlement with no farmers has abundant food.
+                    self.adjust_market_supply(
+                        world_id, market["market_id"], "food", min(1, int(residents))
+                    )
                 if residents:
                     stock = self.db.one(
                         "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
