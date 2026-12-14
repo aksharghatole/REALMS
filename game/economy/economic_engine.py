@@ -245,6 +245,10 @@ class EconomicEngine:
                         )
                         good = "grain"
                     available = max(0, int(stock["quantity"])) if stock is not None else 0
+                    # Only import when local stock cannot meet demand; keep legacy grain stock intact.
+                    if not farmer_count and available < int(residents):
+                        self.adjust_market_supply(world_id, market["market_id"], good, 1)
+                        available += 1
                     consumed = min(available, int(residents))
                     # Residents draw from local stock; unmet demand raises scarcity.
                     self.adjust_market_supply(
