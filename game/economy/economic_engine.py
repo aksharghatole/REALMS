@@ -232,12 +232,6 @@ class EconomicEngine:
                     "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
                     (world_id, market["location_id"]),
                 )["count"]
-                if residents and not farmer_count:
-                    # A capped daily delivery prevents immediate collapse without
-                    # pretending a settlement with no farmers has abundant food.
-                    self.adjust_market_supply(
-                        world_id, market["market_id"], "food", min(1, int(residents))
-                    )
                 if residents:
                     stock = self.db.one(
                         "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
@@ -251,6 +245,10 @@ class EconomicEngine:
                         )
                         good = "grain"
                     available = max(0, int(stock["quantity"])) if stock is not None else 0
+                    # Only import when local stock cannot meet demand; keep legacy grain stock intact.
+                    if not farmer_count and available < int(residents):
+                        self.adjust_market_supply(world_id, market["market_id"], good, 1)
+                        available += 1
                     consumed = min(available, int(residents))
                     # Residents draw from local stock; unmet demand raises scarcity.
                     self.adjust_market_supply(
