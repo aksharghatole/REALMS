@@ -286,3 +286,17 @@ def test_loan_overpayment_only_requires_outstanding_balance():
         assert db.one("SELECT status FROM loans WHERE loan_id = ?", (loan["loan_id"],))["status"] == "paid"
     finally:
         handle.close()
+
+
+def test_interest_payment_does_not_reduce_other_outstanding_loans():
+    handle, db, engine, world = make_engine()
+    try:
+        character = engine.create_character(world, "Lin")
+        bank = engine.create_bank(world, "Azure Bank", "Azure Village")
+        first = engine.issue_loan(character, bank["bank_id"], 10)
+        engine.issue_loan(character, bank["bank_id"], 20)
+        engine.repay_loan(character, first["loan_id"], 10)
+        engine.repay_loan(character, first["loan_id"], 1)
+        assert db.one("SELECT loans_outstanding FROM banks WHERE bank_id = ?", (bank["bank_id"],))["loans_outstanding"] == 20
+    finally:
+        handle.close()
