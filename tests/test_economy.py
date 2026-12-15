@@ -272,3 +272,17 @@ def test_bank_cannot_issue_loan_to_character_in_another_world():
         assert db.one("SELECT reserves FROM banks WHERE bank_id = ?", (other_bank["bank_id"],))["reserves"] == other_bank["reserves"]
     finally:
         handle.close()
+
+
+def test_loan_overpayment_only_requires_outstanding_balance():
+    handle, db, engine, world = make_engine()
+    try:
+        character = engine.create_character(world, "Lin")
+        bank = engine.create_bank(world, "Azure Bank", "Azure Village")
+        loan = engine.issue_loan(character, bank["bank_id"], 10)
+        before = engine.character(character)["wealth"]
+        engine.repay_loan(character, loan["loan_id"], 1000)
+        assert engine.character(character)["wealth"] == before - 11
+        assert db.one("SELECT status FROM loans WHERE loan_id = ?", (loan["loan_id"],))["status"] == "paid"
+    finally:
+        handle.close()
