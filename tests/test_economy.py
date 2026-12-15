@@ -309,7 +309,7 @@ def test_invalid_loan_terms_leave_balances_unchanged():
         character = engine.create_character(world, "Lin")
         bank = engine.create_bank(world, "Azure Bank", "Azure Village")
         before = engine.character(character)["wealth"]
-        for rate, term in [(-10, 30), (10, 0), (10, -1)]:
+        for rate, term in [(-10, 30), (10, 0), (10, -1), (float('nan'), 30), (float('inf'), 30), (float('-inf'), 30)]:
             with pytest.raises(ValueError):
                 engine.issue_loan(character, bank["bank_id"], 10, interest_rate=rate, term_days=term)
         assert engine.character(character)["wealth"] == before
