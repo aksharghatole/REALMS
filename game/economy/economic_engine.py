@@ -252,7 +252,7 @@ class EconomicEngine:
                     consumed = min(available, int(residents))
                     # Residents draw from local stock; unmet demand raises scarcity.
                     self.adjust_market_supply(
-                        world_id, market["market_id"], good, -consumed, int(residents)
+                        world_id, market["market_id"], good, -consumed, int(residents) - consumed
                     )
 
         current_day = self.date(world_id).day_of_year
