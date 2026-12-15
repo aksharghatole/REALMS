@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import uuid
 from typing import Callable
 
@@ -183,7 +184,7 @@ class EconomicEngine:
     def issue_loan(self, borrower_id: str, bank_id: str, principal: int, interest_rate: int = 10, term_days: int = 30) -> dict:
         if principal <= 0:
             raise ValueError("Loan principal must be positive")
-        if interest_rate < 0 or term_days <= 0:
+        if not math.isfinite(interest_rate) or interest_rate < 0 or term_days <= 0:
             raise ValueError("Loan interest must be nonnegative and term must be positive")
         borrower = self.db.one("SELECT * FROM characters WHERE character_id = ?", (borrower_id,))
         bank = self.db.one("SELECT * FROM banks WHERE bank_id = ? AND status = 'active'", (bank_id,))
