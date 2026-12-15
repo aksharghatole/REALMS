@@ -205,10 +205,13 @@ class EconomicEngine:
         if borrower["wealth"] < payment:
             raise ValueError("Unable to make that loan payment.")
         remaining = loan["remaining_balance"] - payment
+        # Outstanding bank loans track principal, not interest. Apply principal first.
+        interest = round(loan["principal"] * loan["interest_rate"] / 100)
+        principal_payment = max(0, loan["remaining_balance"] - interest) - max(0, remaining - interest)
         day = self.date(loan["world_id"]).day_of_year
         self.db.execute("UPDATE characters SET wealth = wealth - ? WHERE character_id = ?", (payment, borrower_id))
         self.db.execute("UPDATE loans SET remaining_balance = ?, status = CASE WHEN ? = 0 THEN 'paid' ELSE status END WHERE loan_id = ?", (remaining, remaining, loan_id))
-        self.db.execute("UPDATE banks SET reserves = reserves + ?, loans_outstanding = MAX(0, loans_outstanding - ?) WHERE bank_id = ?", (payment, payment, loan["bank_id"]))
+        self.db.execute("UPDATE banks SET reserves = reserves + ?, loans_outstanding = MAX(0, loans_outstanding - ?) WHERE bank_id = ?", (payment, principal_payment, loan["bank_id"]))
         self.db.execute("INSERT INTO loan_payments (payment_id, loan_id, amount, paid_day, remaining_balance) VALUES (?, ?, ?, ?, ?)", (str(uuid.uuid4()), loan_id, payment, day, remaining))
         return dict(self.db.one("SELECT * FROM loans WHERE loan_id = ?", (loan_id,)))
 
