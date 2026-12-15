@@ -199,9 +199,11 @@ class EconomicEngine:
     def repay_loan(self, borrower_id: str, loan_id: str, amount: int) -> dict:
         loan = self.db.one("SELECT * FROM loans WHERE loan_id = ? AND borrower_id = ? AND status = 'active'", (loan_id, borrower_id))
         borrower = self.db.one("SELECT wealth FROM characters WHERE character_id = ?", (borrower_id,))
-        if loan is None or borrower is None or amount <= 0 or borrower["wealth"] < amount:
+        if loan is None or borrower is None or amount <= 0:
             raise ValueError("Unable to make that loan payment.")
         payment = min(amount, loan["remaining_balance"])
+        if borrower["wealth"] < payment:
+            raise ValueError("Unable to make that loan payment.")
         remaining = loan["remaining_balance"] - payment
         day = self.date(loan["world_id"]).day_of_year
         self.db.execute("UPDATE characters SET wealth = wealth - ? WHERE character_id = ?", (payment, borrower_id))
