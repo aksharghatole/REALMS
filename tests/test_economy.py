@@ -259,11 +259,11 @@ def test_bank_cannot_issue_loan_to_character_in_another_world():
     handle, db, engine, world = make_engine()
     try:
         character = engine.create_character(world, "Lin")
-        bank = engine.create_bank(world, "Azure Bank", "Azure Village")
-        # Simulate a bank belonging to a separate world without changing the borrower.
-        other_world = engine.create_world()
+        # The public create_world method intentionally reopens the existing world.
+        from game.world.generator import WorldGenerator
+        other_world = WorldGenerator(db).create(43, "Other Heaven")
         assert other_world != world
-        other_bank = engine.create_bank(other_world, "Other Bank", "Azure Village")
+        other_bank = engine.create_bank(other_world, "Other Bank", "Azure Village", capital=1000)
         before = engine.character(character)["wealth"]
         import pytest
         with pytest.raises(ValueError):
