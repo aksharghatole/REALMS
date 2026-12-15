@@ -253,3 +253,22 @@ def test_market_food_economy_matches_batched_and_daily_world_ticks(tmp_path):
             engine.db.close()
 
     assert snapshots[0] == snapshots[1]
+
+
+def test_bank_cannot_issue_loan_to_character_in_another_world():
+    handle, db, engine, world = make_engine()
+    try:
+        character = engine.create_character(world, "Lin")
+        # The public create_world method intentionally reopens the existing world.
+        from game.world.generator import WorldGenerator
+        other_world = WorldGenerator(db).create(43, "Other Heaven")
+        assert other_world != world
+        other_bank = engine.create_bank(other_world, "Other Bank", "Azure Village", capital=1000)
+        before = engine.character(character)["wealth"]
+        import pytest
+        with pytest.raises(ValueError):
+            engine.issue_loan(character, other_bank["bank_id"], 10)
+        assert engine.character(character)["wealth"] == before
+        assert db.one("SELECT reserves FROM banks WHERE bank_id = ?", (other_bank["bank_id"],))["reserves"] == other_bank["reserves"]
+    finally:
+        handle.close()
