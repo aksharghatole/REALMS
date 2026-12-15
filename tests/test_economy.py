@@ -133,7 +133,7 @@ def test_resident_demand_offsets_local_farm_harvest_on_world_tick():
         engine.tick.advance(world, 30 * 24)
 
         # The local harvest is consumed by residents in the same settlement.
-        # Requested food remains visible as demand even when stock is exhausted.
+        # Unmet food demand remains visible when stock is exhausted.
         price = engine.market_price(world, market_id, "food")
         assert engine.economy.market_food_stock(market_id) == 0
         assert price["demand"] > 80
@@ -171,8 +171,8 @@ def test_residents_consume_local_market_food_without_negative_stock():
         price = engine.market_price(world, market_id, "food")
         assert engine.economy.market_food_stock(market_id) == 0
         assert price["supply"] == 0
-        assert price["demand"] == 3
-        assert price["scarcity"] > 0
+        assert price["demand"] == 0  # All meals supplied, including the bounded import.
+        assert price["scarcity"] == 0
         assert db.one(
             "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
             (market_id,),
@@ -211,7 +211,7 @@ def test_residents_consume_legacy_grain_when_food_stock_row_is_missing():
             (market_id,),
         )["quantity"] == 0
         assert price["supply"] == 0
-        assert price["demand"] == 3
+        assert price["demand"] == 0  # All meals supplied, including the bounded import.
         assert db.one(
             "SELECT COUNT(*) AS count FROM market_inventory WHERE market_id = ? AND good = 'food'",
             (market_id,),
