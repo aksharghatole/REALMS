@@ -185,7 +185,7 @@ class EconomicEngine:
             raise ValueError("Loan principal must be positive")
         borrower = self.db.one("SELECT * FROM characters WHERE character_id = ?", (borrower_id,))
         bank = self.db.one("SELECT * FROM banks WHERE bank_id = ? AND status = 'active'", (bank_id,))
-        if borrower is None or bank is None or bank["reserves"] < principal:
+        if borrower is None or bank is None or bank["world_id"] != borrower["world_id"] or bank["reserves"] < principal:
             raise ValueError("The bank cannot issue this loan.")
         now = self.date(borrower["world_id"])
         rate_percent = interest_rate * 100 if isinstance(interest_rate, float) and interest_rate < 1 else interest_rate
