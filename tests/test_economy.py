@@ -300,3 +300,19 @@ def test_interest_payment_does_not_reduce_other_outstanding_loans():
         assert db.one("SELECT loans_outstanding FROM banks WHERE bank_id = ?", (bank["bank_id"],))["loans_outstanding"] == 20
     finally:
         handle.close()
+
+
+def test_invalid_loan_terms_leave_balances_unchanged():
+    import pytest
+    handle, db, engine, world = make_engine()
+    try:
+        character = engine.create_character(world, "Lin")
+        bank = engine.create_bank(world, "Azure Bank", "Azure Village")
+        before = engine.character(character)["wealth"]
+        for rate, term in [(-10, 30), (10, 0), (10, -1)]:
+            with pytest.raises(ValueError):
+                engine.issue_loan(character, bank["bank_id"], 10, interest_rate=rate, term_days=term)
+        assert engine.character(character)["wealth"] == before
+        assert db.one("SELECT reserves FROM banks WHERE bank_id = ?", (bank["bank_id"],))["reserves"] == bank["reserves"]
+    finally:
+        handle.close()
