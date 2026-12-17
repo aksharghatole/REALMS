@@ -182,9 +182,9 @@ class EconomicEngine:
         return dict(self.db.one("SELECT * FROM banks WHERE bank_id = ?", (bank_id,)))
 
     def issue_loan(self, borrower_id: str, bank_id: str, principal: int, interest_rate: int = 10, term_days: int = 30) -> dict:
-        if principal <= 0:
-            raise ValueError("Loan principal must be positive")
-        if not math.isfinite(interest_rate) or interest_rate < 0 or term_days <= 0:
+        if type(principal) is not int or principal <= 0:
+            raise ValueError("Loan principal must be a positive integer")
+        if not math.isfinite(interest_rate) or interest_rate < 0 or type(term_days) is not int or term_days <= 0:
             raise ValueError("Loan interest must be nonnegative and term must be positive")
         borrower = self.db.one("SELECT * FROM characters WHERE character_id = ?", (borrower_id,))
         bank = self.db.one("SELECT * FROM banks WHERE bank_id = ? AND status = 'active'", (bank_id,))
@@ -202,7 +202,7 @@ class EconomicEngine:
     def repay_loan(self, borrower_id: str, loan_id: str, amount: int) -> dict:
         loan = self.db.one("SELECT * FROM loans WHERE loan_id = ? AND borrower_id = ? AND status = 'active'", (loan_id, borrower_id))
         borrower = self.db.one("SELECT wealth FROM characters WHERE character_id = ?", (borrower_id,))
-        if loan is None or borrower is None or amount <= 0:
+        if loan is None or borrower is None or type(amount) is not int or amount <= 0:
             raise ValueError("Unable to make that loan payment.")
         payment = min(amount, loan["remaining_balance"])
         if borrower["wealth"] < payment:
