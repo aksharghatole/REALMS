@@ -316,3 +316,26 @@ def test_invalid_loan_terms_leave_balances_unchanged():
         assert db.one("SELECT reserves FROM banks WHERE bank_id = ?", (bank["bank_id"],))["reserves"] == bank["reserves"]
     finally:
         handle.close()
+
+
+def test_invalid_loan_amounts_do_not_mutate_balances():
+    import pytest
+    handle, db, engine, world = make_engine()
+    try:
+        character = engine.create_character(world, "Lin")
+        bank = engine.create_bank(world, "Azure Bank", "Azure Village")
+        before = engine.character(character)["wealth"]
+        for amount in (1.5, float("nan"), float("inf"), True):
+            with pytest.raises(ValueError):
+                engine.issue_loan(character, bank["bank_id"], amount)
+        assert engine.character(character)["wealth"] == before
+        assert db.one("SELECT reserves FROM banks WHERE bank_id = ?", (bank["bank_id"],))["reserves"] == bank["reserves"]
+        loan = engine.issue_loan(character, bank["bank_id"], 10)
+        before = engine.character(character)["wealth"]
+        for amount in (1.5, float("nan"), float("inf"), True):
+            with pytest.raises(ValueError):
+                engine.repay_loan(character, loan["loan_id"], amount)
+        assert engine.character(character)["wealth"] == before
+        assert db.one("SELECT remaining_balance FROM loans WHERE loan_id = ?", (loan["loan_id"],))["remaining_balance"] == loan["remaining_balance"]
+    finally:
+        handle.close()
