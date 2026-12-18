@@ -192,7 +192,12 @@ class EconomicEngine:
             raise ValueError("The bank cannot issue this loan.")
         now = self.date(borrower["world_id"])
         rate_percent = interest_rate * 100 if isinstance(interest_rate, float) and interest_rate < 1 else interest_rate
-        total = principal + round(principal * rate_percent / 100)
+        interest = principal * rate_percent / 100
+        if not math.isfinite(interest) or interest >= 2**63 or principal + round(interest) >= 2**63:
+            raise ValueError("Loan balance exceeds supported range")
+        total = principal + round(interest)
+        if now.day_of_year + term_days >= 2**63:
+            raise ValueError("Loan due date exceeds supported range")
         loan_id = str(uuid.uuid4())
         self.db.execute("UPDATE characters SET wealth = wealth + ? WHERE character_id = ?", (principal, borrower_id))
         self.db.execute("UPDATE banks SET reserves = reserves - ?, loans_outstanding = loans_outstanding + ? WHERE bank_id = ?", (principal, principal, bank_id))
