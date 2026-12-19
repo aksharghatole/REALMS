@@ -339,3 +339,36 @@ def test_invalid_loan_amounts_do_not_mutate_balances():
         assert db.one("SELECT remaining_balance FROM loans WHERE loan_id = ?", (loan["loan_id"],))["remaining_balance"] == loan["remaining_balance"]
     finally:
         handle.close()
+
+
+def test_invalid_trade_quantities_leave_economy_unchanged():
+    import pytest
+
+    handle, db, engine, world = make_engine()
+    try:
+        character = engine.create_character(world, "Mei")
+        engine.market_for_location(world, "Azure Village")
+
+        def snapshot():
+            return [
+                [tuple(row) for row in db.all(f"SELECT * FROM {table} ORDER BY rowid")]
+                for table in (
+                    "characters", "inventories", "markets", "market_prices",
+                    "market_inventory", "currencies", "trade_transactions",
+                )
+            ]
+
+        before = snapshot()
+        for trade in (engine.buy_item, engine.sell_item):
+            for quantity in (0, -1, True, False, 1.0, 1.5, float("nan"),
+                             float("inf"), float("-inf"), "2", None, 2**63):
+                with pytest.raises(ValueError, match="positive integer"):
+                    trade(character, "food", quantity)
+                assert snapshot() == before
+
+        # Ordinary whole-unit purchases and sales still work.
+        assert engine.buy_item(character, "food", 1)["quantity"] == 1
+        assert engine.sell_item(character, "food", 1)["quantity"] == 1
+        assert db.one("SELECT COUNT(*) AS count FROM trade_transactions")["count"] == 2
+    finally:
+        handle.close()
