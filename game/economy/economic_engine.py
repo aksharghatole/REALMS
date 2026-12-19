@@ -239,7 +239,18 @@ class EconomicEngine:
                     (world_id, market["location_id"]),
                 )["count"]
                 if farmer_count:
-                    self.adjust_market_supply(world_id, market["market_id"], "food", int(farmer_count))
+                    # Preserve legacy grain-only markets: creating a food row
+                    # would hide their existing grain reserves from consumption.
+                    food_row = self.db.one(
+                        "SELECT 1 FROM market_inventory WHERE market_id = ? AND good = 'food'",
+                        (market["market_id"],),
+                    )
+                    grain_row = self.db.one(
+                        "SELECT 1 FROM market_inventory WHERE market_id = ? AND good = 'grain'",
+                        (market["market_id"],),
+                    )
+                    production_good = "grain" if food_row is None and grain_row is not None else "food"
+                    self.adjust_market_supply(world_id, market["market_id"], production_good, int(farmer_count))
 
                 residents = self.db.one(
                     "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
