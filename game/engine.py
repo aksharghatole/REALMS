@@ -651,8 +651,22 @@ class GameEngine:
 
     def journal(self, character_id: str) -> dict[str, list]:
         character = self.character(character_id)
+        # Only events recorded for this life are observations. Unattributed
+        # world events and other characters' private histories are not known.
+        events = self.db.all(
+            "SELECT text, year, month, day FROM events WHERE world_id = ? AND character_id = ? "
+            "ORDER BY year DESC, month DESC, day DESC, rowid DESC LIMIT 20",
+            (character["world_id"], character_id),
+        )
+        groups = []
+        for event in events:
+            date = (event["year"], event["month"], event["day"])
+            if not groups or groups[-1]["date"] != date:
+                groups.append({"date": date, "events": []})
+            groups[-1]["events"].append(event["text"])
         return {
-            "events": self.db.all("SELECT text, year, month, day FROM events WHERE character_id = ? ORDER BY rowid DESC LIMIT 20", (character_id,)),
+            "events": events,
+            "event_groups": groups,
             "memories": self.db.all("SELECT text, importance FROM memories WHERE owner_id = ? ORDER BY importance DESC, rowid DESC LIMIT 12", (character_id,)),
             "situations": self.open_situations(character_id),
             "relationships": self.relationships(character_id),
