@@ -286,19 +286,20 @@ else:
             st.rerun()
     else:
         st.write("No one nearby is available for conversation.")
-    st.subheader("Recent history")
-    events = engine.db.all("SELECT text, year, month, day FROM events WHERE world_id = ? ORDER BY rowid DESC LIMIT 8", (world_id,))
-    for event in events:
-        st.write(f"Year {event['year']}, Month {event['month']}, Day {event['day']} — {event['text']}")
     journal = engine.journal(character["character_id"])
     tabs = st.tabs(["Journal", "Map", "People", "Family", "Goals"])
     with tabs[0]:
         st.write("**Important memories**")
         for memory in journal["memories"]:
             st.write(f"• {memory['text']}")
-        st.write("**Recent events**")
-        for event in journal["events"][:10]:
-            st.write(f"Day {event['day']}: {event['text']}")
+        st.write("**Observed history**")
+        if not journal["event_groups"]:
+            st.caption("No observations recorded yet.")
+        for group in journal["event_groups"]:
+            year, month, day = group["date"]
+            st.caption(f"Year {year}, Month {month}, Day {day}")
+            for event in group["events"]:
+                st.write(f"• {event}")
     with tabs[1]:
         st.code(engine.map_text(world_id, character["location_id"]), language="text")
         st.write("Routes are known through travel and local rumor. Dangerous terrain may change a journey.")
