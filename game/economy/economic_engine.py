@@ -129,8 +129,8 @@ class EconomicEngine:
         return key, good.title()
 
     def buy_item(self, character_id: str, good: str, quantity: int = 1) -> dict:
-        if quantity < 1:
-            raise ValueError("Quantity must be positive")
+        if type(quantity) is not int or not 1 <= quantity < 2**63:
+            raise ValueError("Quantity must be a positive integer within the supported range")
         character = self.db.one("SELECT * FROM characters WHERE character_id = ?", (character_id,))
         if character is None:
             raise ValueError("Unknown character")
@@ -154,8 +154,8 @@ class EconomicEngine:
         return {"transaction_id": transaction_id, "quantity": quantity, "unit_price": price["unit_price"], "total_value": total, "good": key}
 
     def sell_item(self, character_id: str, good: str, quantity: int = 1) -> dict:
-        if quantity < 1:
-            raise ValueError("Quantity must be positive")
+        if type(quantity) is not int or not 1 <= quantity < 2**63:
+            raise ValueError("Quantity must be a positive integer within the supported range")
         character = self.db.one("SELECT * FROM characters WHERE character_id = ?", (character_id,))
         if character is None:
             raise ValueError("Unknown character")
