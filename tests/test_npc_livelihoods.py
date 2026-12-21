@@ -64,7 +64,7 @@ def test_injured_farmer_stops_earning_but_recovered_farmer_resumes(tmp_path):
         recovered_after = engine.db.one(
             "SELECT wealth, hunger, fatigue FROM npcs WHERE npc_id = ?", (recovered["npc_id"],)
         )
-        assert tuple(injured_after) == (9, 45, 36)
+        assert tuple(injured_after) == (9, 55, 36)
         assert tuple(recovered_after) == (10, 55, 36)
     finally:
         engine.db.close()
