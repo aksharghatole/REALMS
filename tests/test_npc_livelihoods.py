@@ -13,6 +13,9 @@ def test_npc_livelihoods_match_daily_and_batched_time(tmp_path):
         engine = GameEngine.open(tmp_path / f"{mode}.db", 42)
         try:
             world = engine.create_world()
+            # This test isolates livelihood wages/rest; resident market meals are
+            # covered by the economy integration tests.
+            engine.tick.economic_step = None
             engine.db.execute("UPDATE npcs SET wealth = 5, hunger = 60, fatigue = 50 WHERE world_id = ?", (world,))
             engine.db.execute("UPDATE npcs SET health = 20 WHERE world_id = ? AND profession = 'Doctor'", (world,))
             engine.db.execute("UPDATE npcs SET alive = 0 WHERE world_id = ? AND profession = 'Guard'", (world,))

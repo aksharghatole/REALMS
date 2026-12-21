@@ -252,10 +252,10 @@ class EconomicEngine:
                     production_good = "grain" if food_row is None and grain_row is not None else "food"
                     self.adjust_market_supply(world_id, market["market_id"], production_good, int(farmer_count))
 
-                residents = self.db.one(
-                    "SELECT COUNT(*) AS count FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
+                residents = self.db.all(
+                    "SELECT npc_id, wealth, hunger FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1 ORDER BY hunger DESC, npc_id",
                     (world_id, market["location_id"]),
-                )["count"]
+                )
                 if residents:
                     stock = self.db.one(
                         "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
@@ -269,15 +269,42 @@ class EconomicEngine:
                         )
                         good = "grain"
                     available = max(0, int(stock["quantity"])) if stock is not None else 0
-                    # Only import when local stock cannot meet demand; keep legacy grain stock intact.
-                    if not farmer_count and available < int(residents):
+                    # Settlements without a working farm receive at most one emergency
+                    # food unit per day; this is a relief shipment, not free abundance.
+                    if not farmer_count and available < len(residents):
                         self.adjust_market_supply(world_id, market["market_id"], good, 1)
                         available += 1
-                    consumed = min(available, int(residents))
-                    # Residents draw from local stock; unmet demand raises scarcity.
+
+                    # Residents with the greatest need get first access. A meal is a
+                    # real local-market purchase: wealth moves to the market and stock
+                    # cannot become negative. Everyone else experiences hunger.
+                    meal_price = self.market_price(world_id, market["market_id"], good)["unit_price"]
+                    fed = 0
+                    revenue = 0
+                    for resident in residents:
+                        if available > 0 and resident["wealth"] >= meal_price:
+                            self.db.execute(
+                                "UPDATE npcs SET wealth = wealth - ?, hunger = MAX(0, hunger - 5) WHERE npc_id = ? AND wealth >= ?",
+                                (meal_price, resident["npc_id"], meal_price),
+                            )
+                            available -= 1
+                            fed += 1
+                            revenue += meal_price
+                        else:
+                            self.db.execute(
+                                "UPDATE npcs SET hunger = MIN(100, hunger + 5) WHERE npc_id = ?",
+                                (resident["npc_id"],),
+                            )
+                    # One aggregate market adjustment keeps price and inventory in
+                    # sync without writing a transaction for every resident meal.
                     self.adjust_market_supply(
-                        world_id, market["market_id"], good, -consumed, int(residents) - consumed
+                        world_id, market["market_id"], good, -fed, len(residents) - fed
                     )
+                    if revenue:
+                        self.db.execute(
+                            "UPDATE markets SET wealth = wealth + ? WHERE market_id = ?",
+                            (revenue, market["market_id"]),
+                        )
 
         current_day = self.date(world_id).day_of_year
         for loan in self.db.all("SELECT * FROM loans WHERE world_id = ? AND status = 'active' AND due_day < ?", (world_id, current_day)):
