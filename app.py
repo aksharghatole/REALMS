@@ -70,7 +70,7 @@ else:
             st.rerun()
         st.stop()
     date = engine.date(world_id)
-    location = engine.db.one("SELECT name, description, terrain FROM locations WHERE location_id = ?", (character["location_id"],))
+    location = engine.db.one("SELECT location_id, name, description, terrain FROM locations WHERE location_id = ?", (character["location_id"],))
     with st.sidebar:
         st.subheader("AI Settings")
         ai_mode = st.selectbox("AI Mode", ["OFF", "AUTO", "OLLAMA", "OPENAI"], index=0, key="ai_mode")
