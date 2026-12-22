@@ -21,9 +21,8 @@ def test_journal_keeps_observations_private_and_persistent(tmp_path):
     assert len(journal["event_groups"]) == 2
     assert journal["event_groups"][0]["date"] > journal["event_groups"][1]["date"]
     assert all(
-        "Mei harvested the southern field." not in event["events"]
-        for group in journal["event_groups"]
-        for event in [group]
+        event["text"] != "Mei harvested the southern field."
+        for event in journal["events"]
     )
 
     engine.db.close()
