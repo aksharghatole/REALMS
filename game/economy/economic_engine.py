@@ -277,7 +277,7 @@ class EconomicEngine:
                 "UPDATE economic_events SET resolved_day = ? WHERE economic_event_id = ?",
                 (date.day_of_year, active["economic_event_id"]),
             )
-            content = f"{location}: residents were able to obtain their meals again on {date.text()}."
+            content = f"{location}: residents obtained their meals again on {date.text()}."
             self.db.execute(
                 "INSERT INTO economic_events (economic_event_id, world_id, kind, text, severity, created_day, resolved_day) "
                 "VALUES (?, ?, 'food_recovery', ?, 1, ?, ?)",
