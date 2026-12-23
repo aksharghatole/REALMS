@@ -34,3 +34,41 @@ def test_npc_livelihoods_match_daily_and_batched_time(tmp_path):
         finally:
             engine.db.close()
     assert results[0] == results[1]
+
+
+def test_injured_farmer_stops_earning_but_recovered_farmer_resumes(tmp_path):
+    engine = GameEngine.open(tmp_path / "farmer-health.db", 43)
+    try:
+        world = engine.create_world()
+        engine.tick.economic_step = None
+        farmer = engine.db.one(
+            "SELECT npc_id FROM npcs WHERE world_id = ? AND profession = 'Farmer' ORDER BY npc_id LIMIT 1",
+            (world,),
+        )
+        assert farmer is not None
+        npc_id = farmer["npc_id"]
+        engine.db.execute(
+            "UPDATE npcs SET wealth = 10, hunger = 50, fatigue = 40, health = 29 WHERE npc_id = ?",
+            (npc_id,),
+        )
+
+        engine.tick.advance(world, 24)
+
+        injured_after = engine.db.one(
+            "SELECT wealth, hunger, fatigue FROM npcs WHERE npc_id = ?", (npc_id,)
+        )
+        assert tuple(injured_after) == (9, 55, 36)
+
+        # The same resident crosses the documented health threshold; no second
+        # seeded farmer is required for this boundary regression.
+        engine.db.execute(
+            "UPDATE npcs SET wealth = 10, hunger = 50, fatigue = 40, health = 30 WHERE npc_id = ?",
+            (npc_id,),
+        )
+        engine.tick.advance(world, 24)
+        recovered_after = engine.db.one(
+            "SELECT wealth, hunger, fatigue FROM npcs WHERE npc_id = ?", (npc_id,)
+        )
+        assert tuple(recovered_after) == (10, 55, 36)
+    finally:
+        engine.db.close()
