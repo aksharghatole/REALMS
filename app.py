@@ -70,7 +70,7 @@ else:
             st.rerun()
         st.stop()
     date = engine.date(world_id)
-    location = engine.db.one("SELECT name, description, terrain FROM locations WHERE location_id = ?", (character["location_id"],))
+    location = engine.db.one("SELECT location_id, name, description, terrain FROM locations WHERE location_id = ?", (character["location_id"],))
     with st.sidebar:
         st.subheader("AI Settings")
         ai_mode = st.selectbox("AI Mode", ["OFF", "AUTO", "OLLAMA", "OPENAI"], index=0, key="ai_mode")
@@ -136,6 +136,27 @@ else:
             f"Food is scarce in {location['name']} ({food_stock} units). "
             "Selling food here can replenish the local market."
         )
+    settlement_events = engine.db.all(
+        "SELECT kind, text, created_day FROM economic_events "
+        "WHERE world_id = ? AND kind IN ('food_shortage', 'food_recovery') "
+        "AND text LIKE ? ORDER BY created_day DESC, rowid DESC LIMIT 3",
+        (world_id, f"{location['name']}: %"),
+    )
+    local_word = engine.db.one(
+        "SELECT k.content FROM npc_knowledge k JOIN npcs n ON n.npc_id = k.npc_id "
+        "WHERE n.world_id = ? AND n.location_id = ? AND n.alive = 1 "
+        "AND k.subject = 'settlement_food' "
+        "ORDER BY k.acquired_day DESC, k.rowid DESC LIMIT 1",
+        (world_id, location["location_id"]),
+    )
+    if settlement_events or local_word:
+        st.subheader("Settlement food news")
+        for event in settlement_events:
+            label = "Shortage" if event["kind"] == "food_shortage" else "Recovery"
+            st.caption(f"{label} · day {event['created_day']}")
+            st.write(event["text"])
+        if local_word:
+            st.caption(f"Local word: {local_word['content']}")
     if st.session_state.get("last_message"):
         st.info(st.session_state.last_message)
     supplies = {row["item"]: row["quantity"] for row in engine.db.all(

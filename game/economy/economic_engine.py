@@ -223,6 +223,68 @@ class EconomicEngine:
         self.db.execute("INSERT INTO loan_payments (payment_id, loan_id, amount, paid_day, remaining_balance) VALUES (?, ?, ?, ?, ?)", (str(uuid.uuid4()), loan_id, payment, day, remaining))
         return dict(self.db.one("SELECT * FROM loans WHERE loan_id = ?", (loan_id,)))
 
+    def _share_food_knowledge(self, world_id: str, market: dict, content: str, day: int) -> None:
+        """Give living residents a bounded, state-backed local food rumor."""
+        residents = self.db.all(
+            "SELECT npc_id FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
+            (world_id, market["location_id"]),
+        )
+        for resident in residents:
+            exists = self.db.one(
+                "SELECT 1 FROM npc_knowledge WHERE npc_id = ? AND subject = 'settlement_food' AND content = ?",
+                (resident["npc_id"], content),
+            )
+            if exists:
+                continue
+            self.db.execute(
+                "INSERT INTO npc_knowledge "
+                "(knowledge_id, world_id, npc_id, subject, content, source, confidence, acquired_day, truth_status) "
+                "VALUES (?, ?, ?, 'settlement_food', ?, 'market rumor', 80, ?, 'fact')",
+                (str(uuid.uuid4()), world_id, resident["npc_id"], content, day),
+            )
+            # Keep only the three newest food-state notes per resident.
+            self.db.execute(
+                "DELETE FROM npc_knowledge WHERE npc_id = ? AND subject = 'settlement_food' "
+                "AND knowledge_id NOT IN (SELECT knowledge_id FROM npc_knowledge "
+                "WHERE npc_id = ? AND subject = 'settlement_food' "
+                "ORDER BY acquired_day DESC, rowid DESC LIMIT 3)",
+                (resident["npc_id"], resident["npc_id"]),
+            )
+
+    def _record_food_status(self, world_id: str, market: dict, residents: list, unfed: int) -> None:
+        """Persist one open shortage per settlement and a dated recovery transition."""
+        if not residents:
+            return
+        location = market["name"]
+        prefix = f"{location}: "
+        active = self.db.one(
+            "SELECT economic_event_id FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage' AND text LIKE ? AND resolved_day IS NULL "
+            "ORDER BY rowid DESC LIMIT 1",
+            (world_id, prefix + "%"),
+        )
+        date = self.date(world_id)
+        if unfed > 0 and active is None:
+            content = f"{location}: {unfed} resident(s) could not obtain a meal on {date.text()}."
+            self.db.execute(
+                "INSERT INTO economic_events (economic_event_id, world_id, kind, text, severity, created_day) "
+                "VALUES (?, ?, 'food_shortage', ?, ?, ?)",
+                (str(uuid.uuid4()), world_id, content, min(5, 2 + unfed), date.day_of_year),
+            )
+            self._share_food_knowledge(world_id, market, content, date.day_of_year)
+        elif unfed == 0 and active is not None:
+            self.db.execute(
+                "UPDATE economic_events SET resolved_day = ? WHERE economic_event_id = ?",
+                (date.day_of_year, active["economic_event_id"]),
+            )
+            content = f"{location}: residents obtained their meals again on {date.text()}."
+            self.db.execute(
+                "INSERT INTO economic_events (economic_event_id, world_id, kind, text, severity, created_day, resolved_day) "
+                "VALUES (?, ?, 'food_recovery', ?, 1, ?, ?)",
+                (str(uuid.uuid4()), world_id, content, date.day_of_year, date.day_of_year),
+            )
+            self._share_food_knowledge(world_id, market, content, date.day_of_year)
+
     def simulate(self, world_id: str, days: int = 1) -> dict:
         markets = self.db.all("SELECT * FROM markets WHERE world_id = ?", (world_id,))
         elapsed_days = max(0, int(days))
@@ -305,6 +367,9 @@ class EconomicEngine:
                             "UPDATE markets SET wealth = wealth + ? WHERE market_id = ?",
                             (revenue, market["market_id"]),
                         )
+                    self._record_food_status(
+                        world_id, market, residents, len(residents) - fed
+                    )
 
         current_day = self.date(world_id).day_of_year
         for loan in self.db.all("SELECT * FROM loans WHERE world_id = ? AND status = 'active' AND due_day < ?", (world_id, current_day)):
