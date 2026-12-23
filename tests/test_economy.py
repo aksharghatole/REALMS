@@ -372,3 +372,40 @@ def test_invalid_trade_quantities_leave_economy_unchanged():
         assert db.one("SELECT COUNT(*) AS count FROM trade_transactions")["count"] == 2
     finally:
         handle.close()
+
+
+def test_food_shortage_events_do_not_cross_match_wildcard_settlement_names():
+    handle, db, engine, world = make_engine()
+    try:
+        residents = [{"npc_id": "resident"}]
+        engine.economy._record_food_status(
+            world, {"name": "A_B", "location_id": None}, residents, 1
+        )
+        engine.economy._record_food_status(
+            world, {"name": "AXB", "location_id": None}, residents, 0
+        )
+
+        shortage = db.one(
+            "SELECT resolved_day FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage'",
+            (world,),
+        )
+        assert shortage is not None
+        assert shortage["resolved_day"] is None
+
+        engine.economy._record_food_status(
+            world, {"name": "A_B", "location_id": None}, residents, 0
+        )
+        resolved = db.one(
+            "SELECT resolved_day FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage'",
+            (world,),
+        )
+        assert resolved["resolved_day"] is not None
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_recovery'",
+            (world,),
+        )["count"] == 1
+    finally:
+        handle.close()
