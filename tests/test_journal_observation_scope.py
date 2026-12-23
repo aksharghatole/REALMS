@@ -17,6 +17,7 @@ def test_journal_keeps_observations_private_and_persistent(tmp_path):
     assert [event["text"] for event in journal["events"]] == [
         "Lin reached Eastern Market.",
         "Lin studied the old observatory.",
+        "Lin begins an ordinary life in Azure Village.",
     ]
     assert len(journal["event_groups"]) == 2
     assert journal["event_groups"][0]["date"] > journal["event_groups"][1]["date"]
@@ -32,6 +33,7 @@ def test_journal_keeps_observations_private_and_persistent(tmp_path):
         assert [event["text"] for event in persisted["events"]] == [
             "Lin reached Eastern Market.",
             "Lin studied the old observatory.",
+        "Lin begins an ordinary life in Azure Village.",
         ]
         assert len(persisted["event_groups"]) == 2
     finally:
