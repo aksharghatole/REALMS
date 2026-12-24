@@ -259,9 +259,10 @@ class EconomicEngine:
         prefix = f"{location}: "
         active = self.db.one(
             "SELECT economic_event_id FROM economic_events "
-            "WHERE world_id = ? AND kind = 'food_shortage' AND text LIKE ? AND resolved_day IS NULL "
+            "WHERE world_id = ? AND kind = 'food_shortage' "
+            "AND substr(text, 1, ?) = ? AND resolved_day IS NULL "
             "ORDER BY rowid DESC LIMIT 1",
-            (world_id, prefix + "%"),
+            (world_id, len(prefix), prefix),
         )
         date = self.date(world_id)
         if unfed > 0 and active is None:
