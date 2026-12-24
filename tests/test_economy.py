@@ -372,3 +372,50 @@ def test_invalid_trade_quantities_leave_economy_unchanged():
         assert db.one("SELECT COUNT(*) AS count FROM trade_transactions")["count"] == 2
     finally:
         handle.close()
+
+
+
+def test_settlement_food_supply_stays_local_and_no_farm_relief_is_bounded():
+    handle, db, engine, world = make_engine()
+    try:
+        village = engine.market_for_location(world, "Azure Village")
+        sect = engine.market_for_location(world, "Cloudstep Sect")
+        village_id, sect_id = village["market_id"], sect["market_id"]
+
+        # The sect has residents but no farmers; keep them unable to buy so
+        # its one-unit emergency shipment remains visible in its own market.
+        db.execute(
+            "UPDATE npcs SET wealth = 0 WHERE world_id = ? AND location_id = ?",
+            (world, sect["location_id"]),
+        )
+        for market_id in (village_id, sect_id):
+            db.execute(
+                "UPDATE market_inventory SET quantity = 0 WHERE market_id = ? AND good = 'food'",
+                (market_id,),
+            )
+            db.execute(
+                "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 0 "
+                "WHERE market_id = ? AND good = 'food'",
+                (market_id,),
+            )
+
+        engine.economy.simulate(world, 1)
+
+        # Azure Village's living farmer harvest is consumed locally. It must
+        # not be copied into Cloudstep Sect's separate market.
+        assert engine.economy.market_food_stock(village_id) == 0
+        # A settlement without a working farmer receives only the documented
+        # single emergency unit, rather than guaranteed abundance.
+        assert engine.economy.market_food_stock(sect_id) == 1
+        assert db.one(
+            "SELECT quantity FROM market_inventory WHERE market_id = ? AND good = 'food'",
+            (sect_id,),
+        )["quantity"] == 1
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM npcs "
+            "WHERE world_id = ? AND location_id = ? AND profession = 'Farmer' "
+            "AND alive = 1 AND health >= 30",
+            (world, sect["location_id"]),
+        )["count"] == 0
+    finally:
+        handle.close()
