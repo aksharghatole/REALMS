@@ -314,11 +314,12 @@ else:
         for memory in journal["memories"]:
             st.write(f"• {memory['text']}")
         st.write("**Observed history**")
+        st.caption("Only events recorded for this character are shown; unobserved world events and private histories remain unknown.")
         if not journal["event_groups"]:
             st.caption("No observations recorded yet.")
         for group in journal["event_groups"]:
             year, month, day = group["date"]
-            st.caption(f"Year {year}, Month {month}, Day {day}")
+            st.caption(f"Observed · Year {year}, Month {month}, Day {day} · {group['location']}")
             for event in group["events"]:
                 st.write(f"• {event}")
     with tabs[1]:
