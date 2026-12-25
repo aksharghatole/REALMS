@@ -136,6 +136,10 @@ def test_food_rumor_history_stays_bounded_across_repeated_shortages_and_recoveri
 
         for _ in range(3):
             db.execute(
+                "UPDATE npcs SET wealth = 0 WHERE world_id = ? AND location_id = ? AND alive = 1",
+                (world, location_id),
+            )
+            db.execute(
                 "UPDATE market_inventory SET quantity = 0 WHERE market_id = ? AND good = 'food'",
                 (market["market_id"],),
             )
