@@ -419,3 +419,73 @@ def test_settlement_food_supply_stays_local_and_no_farm_relief_is_bounded():
         )["count"] == 0
     finally:
         handle.close()
+
+
+def test_food_shortage_is_deduplicated_and_records_recovery(tmp_path):
+    engine = GameEngine.open(tmp_path / "food-events.db", 42)
+    try:
+        world = engine.create_world()
+        market = engine.market_for_location(world, "Azure Village")
+        market_id = market["market_id"]
+        location_id = market["location_id"]
+        db = engine.db
+        db.execute("DELETE FROM npcs WHERE world_id = ?", (world,))
+        db.execute(
+            "INSERT INTO npcs (npc_id, world_id, name, age, sex, species, location_id, profession, wealth, hunger) "
+            "VALUES ('food-event-resident', ?, 'Lin', 30, 'F', 'Human', ?, 'Merchant', 0, 0)",
+            (world, location_id),
+        )
+        db.execute(
+            "UPDATE market_inventory SET quantity = 0 WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+        db.execute(
+            "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 0 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+
+        engine.simulate_economy(world, 2)
+
+        resident = db.one("SELECT hunger FROM npcs WHERE npc_id = 'food-event-resident'")
+        shortages = db.all(
+            "SELECT economic_event_id, resolved_day FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage'",
+            (world,),
+        )
+        knowledge = db.all(
+            "SELECT content FROM npc_knowledge WHERE npc_id = 'food-event-resident' "
+            "AND subject = 'settlement_food'",
+        )
+        assert resident["hunger"] == 10
+        assert len(shortages) == 1
+        assert shortages[0]["resolved_day"] is None
+        assert len(knowledge) == 1
+
+        db.execute("UPDATE npcs SET wealth = 10 WHERE npc_id = 'food-event-resident'")
+        engine.adjust_market_supply(world, market_id, "food", 1)
+        engine.simulate_economy(world, 1)
+
+        resident = db.one("SELECT hunger FROM npcs WHERE npc_id = 'food-event-resident'")
+        shortages = db.all(
+            "SELECT resolved_day FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage'",
+            (world,),
+        )
+        recoveries = db.all(
+            "SELECT resolved_day FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_recovery'",
+            (world,),
+        )
+        knowledge = db.all(
+            "SELECT content FROM npc_knowledge WHERE npc_id = 'food-event-resident' "
+            "AND subject = 'settlement_food' ORDER BY rowid",
+        )
+        assert resident["hunger"] == 5
+        assert len(shortages) == 1
+        assert shortages[0]["resolved_day"] is not None
+        assert len(recoveries) == 1
+        assert recoveries[0]["resolved_day"] is not None
+        assert len(knowledge) == 2
+    finally:
+        engine.db.close()
