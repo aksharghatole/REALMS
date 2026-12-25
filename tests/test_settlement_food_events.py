@@ -120,3 +120,72 @@ def test_settlement_food_news_and_local_word_render_in_streamlit(tmp_path, monke
     finally:
         st.cache_resource.clear()
         engine.db.close()
+
+
+def test_food_rumor_history_stays_bounded_across_repeated_shortages_and_recoveries(tmp_path):
+    engine = GameEngine.open(tmp_path / "bounded-food-rumors.db", 42)
+    try:
+        world = engine.create_world()
+        market = engine.market_for_location(world, "Azure Village")
+        location_id = market["location_id"]
+        db = engine.db
+        db.execute(
+            "UPDATE npcs SET profession = 'Guard', wealth = 0 WHERE world_id = ? AND location_id = ? AND alive = 1",
+            (world, location_id),
+        )
+
+        for _ in range(3):
+            db.execute(
+                "UPDATE market_inventory SET quantity = 0 WHERE market_id = ? AND good = 'food'",
+                (market["market_id"],),
+            )
+            db.execute(
+                "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 0 "
+                "WHERE market_id = ? AND good = 'food'",
+                (market["market_id"],),
+            )
+            engine.tick.advance(world, 24)
+
+            db.execute(
+                "UPDATE npcs SET wealth = 1000 WHERE world_id = ? AND location_id = ? AND alive = 1",
+                (world, location_id),
+            )
+            db.execute(
+                "UPDATE market_inventory SET quantity = 100 WHERE market_id = ? AND good = 'food'",
+                (market["market_id"],),
+            )
+            db.execute(
+                "UPDATE market_prices SET supply = 100, stockpile = 100, demand = 0 "
+                "WHERE market_id = ? AND good = 'food'",
+                (market["market_id"],),
+            )
+            engine.tick.advance(world, 24)
+
+        residents = db.all(
+            "SELECT npc_id FROM npcs WHERE world_id = ? AND location_id = ? AND alive = 1",
+            (world, location_id),
+        )
+        for resident in residents:
+            assert db.one(
+                "SELECT COUNT(*) AS count FROM npc_knowledge "
+                "WHERE npc_id = ? AND subject = 'settlement_food'",
+                (resident["npc_id"],),
+            )["count"] <= 3
+
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL",
+            (world,),
+        )["count"] == 0
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage'",
+            (world,),
+        )["count"] == 3
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_recovery'",
+            (world,),
+        )["count"] == 3
+    finally:
+        engine.db.close()
