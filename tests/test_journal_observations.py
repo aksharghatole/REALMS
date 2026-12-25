@@ -13,6 +13,7 @@ def test_observed_journal_groups_dates_and_isolates_characters_after_reload(tmp_
             (world,),
         )
         first_location, second_location = locations[0], locations[1]
+        engine.db.execute("UPDATE worlds SET year = 1, month = 12, day = 30 WHERE world_id = ?", (world,))
         engine.db.execute(
             "UPDATE characters SET location_id = ? WHERE character_id = ?",
             (first_location["location_id"], first),
