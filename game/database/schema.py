@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS species_discoveries (
 CREATE TABLE IF NOT EXISTS families (family_id TEXT PRIMARY KEY, world_id TEXT NOT NULL, name TEXT NOT NULL, founded_year INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS family_members (family_id TEXT NOT NULL, character_id TEXT NOT NULL, role TEXT NOT NULL, joined_year INTEGER NOT NULL, left_year INTEGER, PRIMARY KEY(family_id, character_id));
 CREATE TABLE IF NOT EXISTS events (event_id TEXT PRIMARY KEY, world_id TEXT NOT NULL, character_id TEXT, kind TEXT NOT NULL, text TEXT NOT NULL, year INTEGER NOT NULL, month INTEGER NOT NULL, day INTEGER NOT NULL, importance INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS event_locations (event_id TEXT PRIMARY KEY REFERENCES events(event_id) ON DELETE CASCADE, location_id TEXT REFERENCES locations(location_id));
 CREATE TABLE IF NOT EXISTS memories (memory_id TEXT PRIMARY KEY, world_id TEXT NOT NULL, owner_id TEXT NOT NULL, text TEXT NOT NULL, importance INTEGER NOT NULL DEFAULT 1, truth TEXT NOT NULL DEFAULT 'true');
 CREATE TABLE IF NOT EXISTS achievements (achievement_id TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS character_achievements (character_id TEXT NOT NULL, achievement_id TEXT NOT NULL, earned_date TEXT NOT NULL, PRIMARY KEY(character_id, achievement_id));
