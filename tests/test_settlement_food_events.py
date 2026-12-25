@@ -201,10 +201,14 @@ def test_player_food_sale_replenishes_a_depleted_settlement_and_resolves_shortag
     try:
         world = engine.create_world()
         db = engine.db
+        # World creation seeds NPC residents, not a player character.
+        # Create the trader through the normal character lifecycle before
+        # exercising the player's market transaction.
+        character_id = engine.create_character(world, "Food Trader", origin="Azure Village")
         player = db.one(
             "SELECT character_id, location_id, wealth FROM characters "
-            "WHERE world_id = ? AND alive = 1 LIMIT 1",
-            (world,),
+            "WHERE character_id = ? AND world_id = ? AND alive = 1",
+            (character_id, world),
         )
         location = db.one(
             "SELECT name FROM locations WHERE location_id = ?",
