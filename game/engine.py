@@ -267,7 +267,21 @@ class GameEngine:
 
     def log(self, world_id: str, character_id: str | None, kind: str, text: str, importance: int = 1) -> None:
         date = self.date(world_id)
-        self.db.execute("INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (str(uuid.uuid4()), world_id, character_id, kind, text, date.year, date.month, date.day, importance))
+        event_id = str(uuid.uuid4())
+        self.db.execute(
+            "INSERT INTO events (event_id, world_id, character_id, kind, text, year, month, day, importance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (event_id, world_id, character_id, kind, text, date.year, date.month, date.day, importance),
+        )
+        if character_id is not None:
+            character = self.db.one(
+                "SELECT location_id FROM characters WHERE character_id = ? AND world_id = ?",
+                (character_id, world_id),
+            )
+            if character and character["location_id"]:
+                self.db.execute(
+                    "INSERT INTO event_locations (event_id, location_id) VALUES (?, ?)",
+                    (event_id, character["location_id"]),
+                )
 
     def date(self, world_id: str) -> GameDate:
         row = self.db.one("SELECT year, month, day, hour FROM worlds WHERE world_id = ?", (world_id,))
@@ -654,15 +668,27 @@ class GameEngine:
         # Only events recorded for this life are observations. Unattributed
         # world events and other characters' private histories are not known.
         events = self.db.all(
-            "SELECT text, year, month, day FROM events WHERE world_id = ? AND character_id = ? "
-            "ORDER BY year DESC, month DESC, day DESC, rowid DESC LIMIT 20",
+            "SELECT e.text, e.kind, e.year, e.month, e.day, "
+            "el.location_id, l.name AS location, 'observed' AS visibility "
+            "FROM events e LEFT JOIN event_locations el ON el.event_id = e.event_id "
+            "LEFT JOIN locations l ON l.location_id = el.location_id "
+            "WHERE e.world_id = ? AND e.character_id = ? "
+            "ORDER BY e.year DESC, e.month DESC, e.day DESC, e.rowid DESC LIMIT 20",
             (character["world_id"], character_id),
         )
         groups = []
         for event in events:
             date = (event["year"], event["month"], event["day"])
-            if not groups or groups[-1]["date"] != date:
-                groups.append({"date": date, "events": []})
+            location_id = event["location_id"]
+            group_key = (date, location_id)
+            if not groups or (groups[-1]["date"], groups[-1]["location_id"]) != group_key:
+                groups.append({
+                    "date": date,
+                    "location_id": location_id,
+                    "location": event["location"] or "Unknown location",
+                    "visibility": "observed",
+                    "events": [],
+                })
             groups[-1]["events"].append(event["text"])
         return {
             "events": events,
