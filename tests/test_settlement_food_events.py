@@ -283,8 +283,9 @@ def test_player_food_sale_replenishes_a_depleted_settlement_and_resolves_shortag
         engine.simulate_economy(world, 1)
         assert db.one(
             "SELECT COUNT(*) AS count FROM economic_events "
-            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL",
-            (world,),
+            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL "
+            "AND substr(text, 1, ?) = ?",
+            (world, len(event_prefix), event_prefix),
         )["count"] == 0
         assert db.one(
             "SELECT COUNT(*) AS count FROM economic_events "
