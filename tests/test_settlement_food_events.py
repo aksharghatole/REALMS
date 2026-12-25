@@ -93,8 +93,8 @@ def test_shortage_events_are_deduplicated_then_resolved_on_recovery(tmp_path):
         engine.simulate_economy(world, 1)
         assert engine.db.one(
             "SELECT COUNT(*) AS count FROM economic_events "
-            "WHERE world_id = ? AND kind = 'food_recovery'",
-            (world,),
+            "WHERE world_id = ? AND kind = 'food_recovery' AND substr(text, 1, ?) = ?",
+            (world, len(event_prefix), event_prefix),
         )["count"] == 1
     finally:
         engine.db.close()
@@ -178,8 +178,9 @@ def test_food_rumor_history_stays_bounded_across_repeated_shortages_and_recoveri
 
         assert db.one(
             "SELECT COUNT(*) AS count FROM economic_events "
-            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL",
-            (world,),
+            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL "
+            "AND substr(text, 1, ?) = ?",
+            (world, len(event_prefix), event_prefix),
         )["count"] == 0
         assert db.one(
             "SELECT COUNT(*) AS count FROM economic_events "
@@ -212,6 +213,7 @@ def test_player_food_sale_replenishes_a_depleted_settlement_and_resolves_shortag
         )
         market = engine.market_for_location(world, location["name"])
         market_id = market["market_id"]
+        event_prefix = f"{location['name']}: "
 
         # Make this a controlled shortage with no productive farmers or
         # purchasing power, then let the authoritative economy record it.
@@ -233,8 +235,9 @@ def test_player_food_sale_replenishes_a_depleted_settlement_and_resolves_shortag
         engine.simulate_economy(world, 1)
         assert db.one(
             "SELECT COUNT(*) AS count FROM economic_events "
-            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL",
-            (world,),
+            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL "
+            "AND substr(text, 1, ?) = ?",
+            (world, len(event_prefix), event_prefix),
         )["count"] == 1
 
         db.execute(
