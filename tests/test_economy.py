@@ -489,3 +489,51 @@ def test_food_shortage_is_deduplicated_and_records_recovery(tmp_path):
         assert len(knowledge) == 2
     finally:
         engine.db.close()
+
+
+
+def test_only_living_healthy_farmers_produce_settlement_food(tmp_path):
+    """Injured and dead farmers must not add harvest to their local market."""
+    outcomes = {}
+
+    for label, alive, health in (
+        ("healthy", 1, 30),
+        ("injured", 1, 29),
+        ("dead", 0, 0),
+    ):
+        engine = GameEngine.open(tmp_path / f"{label}-farmer.db", 42)
+        try:
+            world = engine.create_world()
+            market = engine.market_for_location(world, "Azure Village")
+            market_id = market["market_id"]
+            location_id = market["location_id"]
+
+            # Isolate one farmer so the market delta measures production only.
+            engine.db.execute(
+                "DELETE FROM npcs WHERE world_id = ? AND location_id = ?",
+                (world, location_id),
+            )
+            engine.db.execute(
+                "INSERT INTO npcs "
+                "(npc_id, world_id, name, age, sex, species, location_id, profession, "
+                "wealth, health, alive) "
+                "VALUES (?, ?, 'Test Farmer', 30, 'F', 'Human', ?, 'Farmer', 0, ?, ?)",
+                (f"{label}-farmer", world, location_id, health, alive),
+            )
+            engine.db.execute(
+                "UPDATE market_inventory SET quantity = 20 "
+                "WHERE market_id = ? AND good = 'food'",
+                (market_id,),
+            )
+            engine.db.execute(
+                "UPDATE market_prices SET supply = 20, stockpile = 20, demand = 0 "
+                "WHERE market_id = ? AND good = 'food'",
+                (market_id,),
+            )
+
+            engine.economy.simulate(world, 1)
+            outcomes[label] = engine.economy.market_food_stock(market_id)
+        finally:
+            engine.db.close()
+
+    assert outcomes == {"healthy": 21, "injured": 20, "dead": 20}
