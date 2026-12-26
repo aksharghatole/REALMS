@@ -48,6 +48,20 @@ class EconomicEngine:
             self._ensure_price(world_id, market_id, good, base_value, supply, demand)
         return dict(self.db.one("SELECT * FROM markets WHERE market_id = ?", (market_id,)))
 
+    def _food_inventory_good(self, market_id: str) -> str:
+        """Use the legacy grain row when a market has no canonical food row."""
+        food = self.db.one(
+            "SELECT 1 FROM market_inventory WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+        if food is not None:
+            return "food"
+        grain = self.db.one(
+            "SELECT 1 FROM market_inventory WHERE market_id = ? AND good = 'grain'",
+            (market_id,),
+        )
+        return "grain" if grain is not None else "food"
+
     def market_food_stock(self, market_id: str) -> int:
         """Return canonical food stock, falling back to legacy grain-only markets."""
         row = self.db.one(
@@ -137,8 +151,9 @@ class EconomicEngine:
         location = self.db.one("SELECT name FROM locations WHERE location_id = ?", (character["location_id"],))
         market = self.market_for_location(character["world_id"], location["name"] if location else "local market")
         key, item = self._canonical_good(good)
-        price = self.market_price(character["world_id"], market["market_id"], key)
-        available = self.db.one("SELECT quantity FROM market_inventory WHERE market_id = ? AND good IN (?, ?)", (market["market_id"], key, "grain" if key == "rice" else key))
+        inventory_good = self._food_inventory_good(market["market_id"]) if key == "food" else key
+        price = self.market_price(character["world_id"], market["market_id"], inventory_good)
+        available = self.db.one("SELECT quantity FROM market_inventory WHERE market_id = ? AND good = ?", (market["market_id"], inventory_good))
         if available is None or available["quantity"] < quantity:
             raise ValueError(f"The market has insufficient {key}.")
         total = price["unit_price"] * quantity
@@ -148,7 +163,7 @@ class EconomicEngine:
         transaction_id = str(uuid.uuid4())
         now = self.date(character["world_id"])
         self.db.execute("UPDATE characters SET wealth = wealth - ? WHERE character_id = ? AND wealth >= ?", (total, character_id, total))
-        self.adjust_market_supply(character["world_id"], market["market_id"], key, -quantity, 0)
+        self.adjust_market_supply(character["world_id"], market["market_id"], inventory_good, -quantity, 0)
         self.db.execute("INSERT INTO inventories (character_id, item, quantity) VALUES (?, ?, ?) ON CONFLICT(character_id, item) DO UPDATE SET quantity = quantity + excluded.quantity", (character_id, item, quantity))
         self.db.execute("INSERT INTO trade_transactions (transaction_id, world_id, timestamp, buyer_id, seller_id, good, quantity, unit_price, total_value, currency_id, location, reason, tax, fees) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'market purchase', 0, 0)", (transaction_id, character["world_id"], now.text(), character_id, f"market:{market['market_id']}", key, quantity, price["unit_price"], total, currency["currency_id"], market["name"]))
         return {"transaction_id": transaction_id, "quantity": quantity, "unit_price": price["unit_price"], "total_value": total, "good": key}
@@ -162,17 +177,18 @@ class EconomicEngine:
         location = self.db.one("SELECT name FROM locations WHERE location_id = ?", (character["location_id"],))
         market = self.market_for_location(character["world_id"], location["name"] if location else "local market")
         key, item = self._canonical_good(good)
+        inventory_good = self._food_inventory_good(market["market_id"]) if key == "food" else key
         held = self.db.one("SELECT quantity FROM inventories WHERE character_id = ? AND item = ?", (character_id, item))
         if held is None or held["quantity"] < quantity:
             raise ValueError(f"You have no {item.lower()} to sell.")
-        price = self.market_price(character["world_id"], market["market_id"], key)
+        price = self.market_price(character["world_id"], market["market_id"], inventory_good)
         total = price["unit_price"] * quantity
         currency = self.ensure_currency(character["world_id"])
         transaction_id = str(uuid.uuid4())
         now = self.date(character["world_id"])
         self.db.execute("UPDATE inventories SET quantity = quantity - ? WHERE character_id = ? AND item = ? AND quantity >= ?", (quantity, character_id, item, quantity))
         self.db.execute("UPDATE characters SET wealth = wealth + ? WHERE character_id = ?", (total, character_id))
-        self.adjust_market_supply(character["world_id"], market["market_id"], key, quantity, 0)
+        self.adjust_market_supply(character["world_id"], market["market_id"], inventory_good, quantity, 0)
         self.db.execute("INSERT INTO trade_transactions (transaction_id, world_id, timestamp, buyer_id, seller_id, good, quantity, unit_price, total_value, currency_id, location, reason, tax, fees) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)", (transaction_id, character["world_id"], now.text(), f"market:{market['market_id']}", character_id, key, quantity, price["unit_price"], total, currency["currency_id"], market["name"], "market sale"))
         return {"transaction_id": transaction_id, "quantity": quantity, "unit_price": price["unit_price"], "total_value": total, "good": key}
 
