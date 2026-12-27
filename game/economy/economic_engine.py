@@ -303,7 +303,9 @@ class EconomicEngine:
 
     def simulate(self, world_id: str, days: int = 1) -> dict:
         markets = self.db.all("SELECT * FROM markets WHERE world_id = ?", (world_id,))
-        elapsed_days = max(0, int(days))
+        if type(days) is not int or days < 0:
+            raise ValueError("Days must be a non-negative integer")
+        elapsed_days = days
         for _ in range(elapsed_days):
             for market in markets:
                 for price in self.db.all("SELECT * FROM market_prices WHERE market_id = ?", (market["market_id"],)):
