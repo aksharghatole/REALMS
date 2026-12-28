@@ -52,3 +52,47 @@ def test_local_food_shortage_is_visible_with_a_restock_hint(tmp_path, monkeypatc
     finally:
         st.cache_resource.clear()
         engine.db.close()
+
+
+def test_settlement_food_news_uses_exact_location_prefix(tmp_path, monkeypatch):
+    engine = GameEngine.open(tmp_path / "settlement-news.db", 42)
+    world = engine.create_world()
+    character_id = engine.create_character(
+        world, "Wei", 18, "Human", "Azure Village", "Farmer", "Farmer"
+    )
+    location = engine.db.one(
+        "SELECT location_id FROM locations WHERE world_id = ? AND name = ?",
+        (world, "Azure Village"),
+    )
+    engine.db.execute(
+        "UPDATE locations SET name = 'A_B' WHERE location_id = ?",
+        (location["location_id"],),
+    )
+    engine.db.execute(
+        "INSERT INTO economic_events "
+        "(economic_event_id, world_id, kind, text, severity, created_day) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        ("event-exact", world, "food_shortage", "A_B: The local harvest is short.", 1, 0),
+    )
+    engine.db.execute(
+        "INSERT INTO economic_events "
+        "(economic_event_id, world_id, kind, text, severity, created_day) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        ("event-wildcard", world, "food_shortage", "AXB: A different settlement is short.", 1, 0),
+    )
+    monkeypatch.setattr(GameEngine, "open", lambda *args, **kwargs: engine)
+    monkeypatch.setattr(config, "DEFAULT_DB", tmp_path / "settlement-news.db")
+    st.cache_resource.clear()
+    try:
+        app = AppTest.from_file(
+            Path(__file__).resolve().parents[1] / "app.py", default_timeout=30
+        )
+        app.session_state["character_id"] = character_id
+        app.run()
+        assert not app.exception
+        visible = [item.value for item in app.markdown]
+        assert any("A_B: The local harvest is short." in value for value in visible)
+        assert not any("AXB: A different settlement is short." in value for value in visible)
+    finally:
+        st.cache_resource.clear()
+        engine.db.close()
