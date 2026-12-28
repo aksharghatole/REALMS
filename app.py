@@ -139,8 +139,9 @@ else:
     settlement_events = engine.db.all(
         "SELECT kind, text, created_day FROM economic_events "
         "WHERE world_id = ? AND kind IN ('food_shortage', 'food_recovery') "
-        "AND text LIKE ? ORDER BY created_day DESC, rowid DESC LIMIT 3",
-        (world_id, f"{location['name']}: %"),
+        "AND substr(text, 1, length(?)) = ? || ': ' "
+        "ORDER BY created_day DESC, rowid DESC LIMIT 3",
+        (world_id, location["name"], location["name"]),
     )
     local_word = engine.db.one(
         "SELECT k.content FROM npc_knowledge k JOIN npcs n ON n.npc_id = k.npc_id "
