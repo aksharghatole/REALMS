@@ -1,3 +1,5 @@
+import pytest
+
 from game.engine import GameEngine
 
 
@@ -53,5 +55,50 @@ def test_residents_buy_local_meals_and_unfunded_neighbors_go_hungry(tmp_path):
             "SELECT wealth FROM markets WHERE market_id = ?", (market_id,)
         )["wealth"] == market_wealth + 3
         assert engine.market_price(world, market_id, "food")["demand"] == 2
+    finally:
+        engine.db.close()
+
+
+
+@pytest.mark.parametrize(
+    ("starting_wealth", "expected_wealth", "expected_hunger"),
+    [(0, 2, 55), (10, 9, 45)],
+)
+def test_world_tick_leaves_meal_hunger_to_the_market_simulation(
+    tmp_path, starting_wealth, expected_wealth, expected_hunger
+):
+    engine = GameEngine.open(tmp_path / f"world-tick-meals-{starting_wealth}.db", 43)
+    try:
+        world = engine.create_world()
+        market = engine.market_for_location(world, "Azure Village")
+        engine.db.execute("DELETE FROM npcs WHERE world_id = ?", (world,))
+        engine.db.execute(
+            "INSERT INTO npcs "
+            "(npc_id, world_id, name, age, sex, species, location_id, profession, "
+            "alive, health, wealth, hunger, fatigue) "
+            "VALUES ('resident', ?, 'Resident', 30, 'F', 'Human', ?, "
+            "'Merchant', 1, 100, ?, 50, 20)",
+            (world, market["location_id"], starting_wealth),
+        )
+        engine.db.execute(
+            "UPDATE market_inventory SET quantity = 0 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market["market_id"],),
+        )
+        engine.db.execute(
+            "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 0 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market["market_id"],),
+        )
+
+        engine.tick.advance(world, 24)
+
+        resident = engine.db.one(
+            "SELECT wealth, hunger FROM npcs WHERE npc_id = 'resident'"
+        )
+        assert tuple(resident) == (expected_wealth, expected_hunger)
+        assert engine.economy.market_food_stock(market["market_id"]) == (
+            0 if starting_wealth else 1
+        )
     finally:
         engine.db.close()

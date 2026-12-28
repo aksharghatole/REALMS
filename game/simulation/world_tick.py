@@ -47,7 +47,12 @@ class WorldTick:
             paid_days = days if wage else min(days, max(0, npc["wealth"]))
             # Each paid day includes a meal and upkeep; unpaid days consume reserves.
             wealth = max(0, npc["wealth"] + wage * days - paid_days)
-            hunger = max(0, min(100, npc["hunger"] + 5 * paid_days) - 5 * (days - paid_days))
+            # When the authoritative market simulation is active, it alone
+            # applies hunger changes after checking real food stock and wealth.
+            # Keep the legacy fallback for isolated world-tick simulations.
+            hunger = npc["hunger"]
+            if self.economic_step is None:
+                hunger = max(0, min(100, npc["hunger"] + 5 * paid_days) - 5 * (days - paid_days))
             fatigue = max(0, npc["fatigue"] - 4 * days)
             self.db.execute(
                 "UPDATE npcs SET wealth = ?, hunger = ?, fatigue = ? WHERE npc_id = ?",
