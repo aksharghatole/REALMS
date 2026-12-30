@@ -322,6 +322,37 @@ else:
             st.caption(f"Observed · Year {year}, Month {month}, Day {day} · {group['location']}")
             for event in group["events"]:
                 st.write(f"• {event}")
+            # Journal observations can lead back to places the character has
+            # already encountered, without revealing unrelated world state.
+            location_id = group.get("location_id")
+            if location_id:
+                known_place = engine.db.one(
+                    "SELECT description, terrain FROM locations "
+                    "WHERE world_id = ? AND location_id = ?",
+                    (world_id, location_id),
+                )
+                if known_place:
+                    with st.expander(f"Known place: {group['location']}"):
+                        st.write(known_place["description"])
+                        st.caption(f"Terrain: {known_place['terrain']}")
+                        known_routes = engine.db.all(
+                            "SELECT from_location AS destination, distance FROM routes "
+                            "WHERE world_id = ? AND to_location = ? "
+                            "UNION "
+                            "SELECT to_location AS destination, distance FROM routes "
+                            "WHERE world_id = ? AND from_location = ? "
+                            "ORDER BY distance, destination LIMIT 5",
+                            (world_id, group["location"], world_id, group["location"]),
+                        )
+                        if known_routes:
+                            st.write("Known routes from this place")
+                            for route in known_routes:
+                                st.caption(
+                                    f"{route['destination']} · "
+                                    f"{route['distance']} day(s) walking"
+                                )
+                        else:
+                            st.caption("No routes to this place are recorded yet.")
     with tabs[1]:
         st.code(engine.map_text(world_id, character["location_id"]), language="text")
         st.write("Routes are known through travel and local rumor. Dangerous terrain may change a journey.")
