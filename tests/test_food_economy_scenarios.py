@@ -59,10 +59,11 @@ def test_seeded_food_stability_and_shortage_scenarios_diverge(tmp_path):
         tmp_path / "shortage.db", initial_stock=0
     )
 
-    # A stocked settlement feeds both residents on both days without inventing
-    # food; the depleted settlement's one-unit daily relief cannot feed both.
+    # Stocked residents stay better nourished; bounded emergency relief cannot
+    # fully offset the shortage, and the shortage is recorded exactly once.
     assert stable_stock > shortage_stock
     assert stable_hunger == {"resident-a": 40, "resident-b": 40}
-    assert shortage_hunger == {"resident-a": 40, "resident-b": 60}
+    assert shortage_hunger == {"resident-a": 50, "resident-b": 50}
+    assert all(shortage_hunger[name] > stable_hunger[name] for name in stable_hunger)
     assert stable_events == 0
     assert shortage_events == 1
