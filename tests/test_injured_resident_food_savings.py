@@ -40,9 +40,9 @@ def test_injured_resident_spends_savings_before_becoming_food_insecure(tmp_path)
         )
         assert tuple(resident) == (0, 55, 29, 1)
 
-        # The non-working settlement receives only one emergency unit per day;
-        # the injured resident cannot buy it, so stock remains bounded and nonnegative.
-        assert engine.economy.market_food_stock(market_id) == 3
+        # The non-working settlement receives only enough emergency food to
+        # bring stock up to one unit; the injured resident cannot afford it.
+        assert engine.economy.market_food_stock(market_id) == 1
         assert engine.db.one(
             "SELECT COUNT(*) AS count FROM economic_events "
             "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL",
