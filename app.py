@@ -5,6 +5,7 @@ from game.engine import GameEngine
 from game.actions import Action
 from game.ai.provider import provider_for_mode
 from game.cultivation.realms import realm_name
+from game.journal_links import mentioned_known_people
 
 
 st.set_page_config(page_title="Eternal Realms", page_icon="ER", layout="wide")
@@ -322,6 +323,16 @@ else:
             st.caption(f"Observed · Year {year}, Month {month}, Day {day} · {group['location']}")
             for event in group["events"]:
                 st.write(f"• {event}")
+            known_people = mentioned_known_people(
+                group["events"], [dict(person) for person in journal["relationships"]]
+            )
+            if known_people:
+                with st.expander("Known people mentioned in these observations"):
+                    for person in known_people:
+                        st.write(f"{person['name']} · {person['profession']}")
+                        st.caption(
+                            f"Trust {person['trust']} · Familiarity {person['familiarity']}"
+                        )
             # Journal observations can lead back to places the character has
             # already encountered, without revealing unrelated world state.
             location_id = group.get("location_id")
