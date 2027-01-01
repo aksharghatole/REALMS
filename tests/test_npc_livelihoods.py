@@ -70,5 +70,47 @@ def test_injured_farmer_stops_earning_but_recovered_farmer_resumes(tmp_path):
             "SELECT wealth, hunger, fatigue FROM npcs WHERE npc_id = ?", (npc_id,)
         )
         assert tuple(recovered_after) == (10, 55, 36)
+
+
+def test_injured_resident_exhausts_savings_and_cannot_buy_market_meals(tmp_path):
+    engine = GameEngine.open(tmp_path / "injured-savings-depletion.db", 44)
+    try:
+        world = engine.create_world()
+        market = engine.market_for_location(world, "Azure Village")
+        engine.db.execute("DELETE FROM npcs WHERE world_id = ?", (world,))
+        engine.db.execute(
+            "INSERT INTO npcs "
+            "(npc_id, world_id, name, age, sex, species, location_id, profession, "
+            "wealth, hunger, health, alive) "
+            "VALUES ('injured-saver', ?, 'Injured Resident', 30, 'F', 'Human', ?, "
+            "'Farmer', 1, 20, 29, 1)",
+            (world, market["location_id"]),
+        )
+        engine.db.execute(
+            "UPDATE market_inventory SET quantity = 5 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market["market_id"],),
+        )
+        engine.db.execute(
+            "UPDATE market_prices SET supply = 5, stockpile = 5, demand = 0, "
+            "base_value = 3, unit_price = 3 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market["market_id"],),
+        )
+
+        # The injured resident has no wages, spends the final coin on upkeep,
+        # and then cannot afford meals despite food remaining in the market.
+        engine.tick.advance(world, 2 * 24)
+
+        resident = engine.db.one(
+            "SELECT wealth, hunger, health FROM npcs WHERE npc_id = 'injured-saver'"
+        )
+        assert tuple(resident) == (0, 30, 29)
+        assert engine.economy.market_food_stock(market["market_id"]) == 5
+        assert engine.db.one(
+            "SELECT COUNT(*) AS count FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL",
+            (world,),
+        )["count"] == 1
     finally:
         engine.db.close()
