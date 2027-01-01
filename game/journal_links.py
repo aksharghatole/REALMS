@@ -19,6 +19,6 @@ def mentioned_known_people(events: list[str], relationships: list[dict]) -> list
         name = str(person.get("name") or "").strip()
         if not name:
             continue
-        if re.search(rf"(?<!\\w){re.escape(name)}(?!\\w)", text, re.IGNORECASE):
+        if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE):
             matches.append(person)
     return matches
