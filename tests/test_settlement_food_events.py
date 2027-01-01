@@ -193,3 +193,108 @@ def test_food_rumor_history_stays_bounded_across_repeated_shortages_and_recoveri
         )["count"] == 3
     finally:
         engine.db.close()
+
+
+
+def test_player_food_sale_replenishes_a_depleted_settlement_and_resolves_shortage(tmp_path):
+    engine = GameEngine.open(tmp_path / "player-food-recovery.db", 42)
+    try:
+        world = engine.create_world()
+        db = engine.db
+        # World creation seeds NPC residents, not a player character.
+        # Create the trader through the normal character lifecycle before
+        # exercising the player's market transaction.
+        character_id = engine.create_character(world, "Food Trader", origin="Azure Village")
+        player = db.one(
+            "SELECT character_id, location_id, wealth FROM characters "
+            "WHERE character_id = ? AND world_id = ? AND alive = 1",
+            (character_id, world),
+        )
+        location = db.one(
+            "SELECT name FROM locations WHERE location_id = ?",
+            (player["location_id"],),
+        )
+        market = engine.market_for_location(world, location["name"])
+        market_id = market["market_id"]
+        event_prefix = f"{location['name']}: "
+
+        # Make this a controlled shortage with no productive farmers or
+        # purchasing power, then let the authoritative economy record it.
+        db.execute(
+            "UPDATE npcs SET profession = 'Guard', wealth = 0 "
+            "WHERE world_id = ? AND location_id = ? AND alive = 1",
+            (world, player["location_id"]),
+        )
+        db.execute(
+            "UPDATE market_inventory SET quantity = 0 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+        db.execute(
+            "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 10 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+        engine.simulate_economy(world, 1)
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL "
+            "AND substr(text, 1, ?) = ?",
+            (world, len(event_prefix), event_prefix),
+        )["count"] == 1
+
+        db.execute(
+            "INSERT INTO inventories (character_id, item, quantity) "
+            "VALUES (?, 'Food', 10) "
+            "ON CONFLICT(character_id, item) DO UPDATE SET quantity = 10",
+            (player["character_id"],),
+        )
+        db.execute(
+            "UPDATE npcs SET wealth = 1000 "
+            "WHERE world_id = ? AND location_id = ? AND alive = 1",
+            (world, player["location_id"]),
+        )
+        # Remove the bounded relief shipment so the player's sale is the
+        # only source of food entering the depleted market in this assertion.
+        db.execute(
+            "UPDATE market_inventory SET quantity = 0 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+        db.execute(
+            "UPDATE market_prices SET supply = 0, stockpile = 0, demand = 10 "
+            "WHERE market_id = ? AND good = 'food'",
+            (market_id,),
+        )
+
+        sale = engine.economy.sell_item(player["character_id"], "food", 10)
+
+        assert sale["quantity"] == 10
+        assert sale["total_value"] == 60
+        assert engine.economy.market_food_stock(market_id) == 10
+        assert engine.market_price(world, market_id, "food")["unit_price"] == 3
+        assert db.one(
+            "SELECT quantity FROM inventories WHERE character_id = ? AND item = 'Food'",
+            (player["character_id"],),
+        )["quantity"] == 0
+        assert db.one(
+            "SELECT wealth FROM characters WHERE character_id = ?",
+            (player["character_id"],),
+        )["wealth"] == player["wealth"] + 60
+
+        # The next world-economy step consumes the newly available food and
+        # records recovery against the previously open shortage.
+        engine.simulate_economy(world, 1)
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_shortage' AND resolved_day IS NULL "
+            "AND substr(text, 1, ?) = ?",
+            (world, len(event_prefix), event_prefix),
+        )["count"] == 0
+        assert db.one(
+            "SELECT COUNT(*) AS count FROM economic_events "
+            "WHERE world_id = ? AND kind = 'food_recovery' AND substr(text, 1, ?) = ?",
+            (world, len(event_prefix), event_prefix),
+        )["count"] == 1
+    finally:
+        engine.db.close()
